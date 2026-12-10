@@ -11,6 +11,7 @@
 #include <AudioGeneratorMP3.h>
 #include <AudioOutputI2S.h>
 #include <mbedtls/sha256.h>
+#include "ota.h"
 
 // ==========================================
 // TAPESTRY CONFIGURATION
@@ -494,6 +495,11 @@ void handleCard(String uid) {
   Serial.print("UID: ");
   Serial.println(uid);
 
+  if (otaBusy()) {
+    Serial.println("Firmware update in progress, ignoring card.");
+    return;
+  }
+
   int fileID;
   String title;
   String downloadURL;
@@ -582,6 +588,9 @@ void setup() {
   // Connect Wi-Fi
   connectWiFi();
 
+  // Over-the-air updates (see OTA.md)
+  otaSetup();
+
   Serial.println("\nTapestry is ready!");
   Serial.println("Waiting for NFC card...");
 }
@@ -591,6 +600,10 @@ void setup() {
 // ==========================================
 
 void loop() {
+
+  // Playback blocks inside handleCard, so getting here with no card on the
+  // reader means the player is idle.
+  otaLoop(lastUID == "");
 
   uint8_t uid[7];
   uint8_t uidLength;
