@@ -1,0 +1,9 @@
+# Arduino libraries the firmware needs. CI runs `arduino-cli lib install`
+# for each line. Use a registry name (optionally @version), or a git URL
+# (https://...git or https://...git#tag) for libraries not in the registry.
+ArduinoJson
+Adafruit PN532
+Adafruit BusIO
+ESP8266Audio
+ESP Async WebServer
+Async TCP

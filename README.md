@@ -23,6 +23,10 @@ An open source, fully local alternative to Yoto and Tonies. Tap an NFC card or f
 
 **Player** (Raspberry Pi): follow `player/SETUP.md`. You can test everything with typed card IDs before the NFC hardware arrives.
 
+## Builds and releases
+
+All work branches from and merges into `develop`, which publishes **edge** builds. Merging `develop` into `main` publishes a **latest** release. Versions are dates (`2026.12.10`, then `2026.12.10_1`, ...). See `docs/RELEASES.md`.
+
 ## Status
 
 Early prototype. The wiring, player and server have not yet been run together on real hardware.
