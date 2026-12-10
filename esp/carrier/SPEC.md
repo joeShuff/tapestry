@@ -18,10 +18,10 @@ A two-layer PCB that the existing modules plug into. It replaces the breadboard 
 |---|---|---|---|
 | U1 | ESP32-S3-DevKitC-1 N16R8 (or clone) | 2 × 1×22 female headers, 2.54 mm | See [DevKit footprint](#u1-esp32-s3-devkitc-1). |
 | U2 | MAX98357A breakout (Adafruit 3006 or clone) | 1×7 female header, 2.54 mm | Speaker wires to the amp's own terminal. |
-| J4 | PN532 NFC module V3 | 4-pin JST-PH lead **or** 1×4 female header **[OPEN]** | See [NFC placement](#nfc-placement). |
+| J4 | PN532 NFC module V3 | 4-pin JST-PH lead | Reader mounts under the case lid. See [NFC placement](#nfc-placement). |
 | J5 | microSD | Push-push microSD socket soldered to the carrier | Replaces the breakout; 3.3 V only. |
 | J1 | USB-C receptacle | SMD, power only | 5 V in. |
-| SW1-SW6 | Buttons | On-board tactile switches and/or a JST-PH lead to panel buttons **[OPEN]** | |
+| SW1-SW6 | Buttons | On-board tactile switches | A later board moves them into the case. |
 | J2 | Speaker | 2-pin JST-PH, wired to the amp terminal | Optional strain relief only, see [Speaker](#speaker). |
 | J3 | Power path header | 1×3, 2.54 mm, with solder jumper JP1 | For a future battery/charger module. |
 
@@ -143,9 +143,8 @@ A 3-way solder jumper JP3 on the amp's GAIN pin: open = 9 dB (current), to GND =
 
 ### Buttons
 
-- **On-board option:** 6 × 12 mm tactile switches (THT, with key caps) along one edge, spaced 15-20 mm apart, in the order the firmware labels them: vol −, back, play/pause, forward, vol +, with power apart from the rest so it isn't hit by accident.
-- **Panel option:** one 7-pin JST-PH (6 buttons + GND) to panel-mount buttons in the case.
-- Both can be on the board at once; they're wired in parallel.
+- Six 12 mm tactile switches (THT, with key caps) along one edge, spaced 15-20 mm apart: vol −, back, play/pause, forward, vol +, with power set apart from the rest so it isn't hit by accident.
+- Rev A keeps the buttons on the carrier. A later revision will move them to a separate button board that sits in the case. To make that easy, also place a do-not-fit 7-pin JST-PH footprint (6 buttons + GND) wired in parallel with the switches.
 - No resistors needed (firmware uses the internal pull-ups). Optional 100 nF from each button net to GND, do-not-fit by default.
 
 ### Speaker
@@ -156,14 +155,14 @@ The MAX98357A's speaker outputs are on the module's own terminal, not its 7-pin 
 
 The PN532's antenna loop has to sit flat just under the spot where cards go, with no copper, metal or speaker magnet close to it. Two ways to do that:
 
-1. **PN532 on a lead (recommended).** The PN532 mounts to the underside of the case top with standoffs or double-sided tape, connected to J4 by a short 4-wire JST-PH lead. The carrier can sit anywhere in the case. Reads through 3-5 mm of plastic or wood.
-2. **PN532 plugged straight onto the carrier.** Only works if the carrier sits right under the top of the case. Then the carrier needs a **cut-out or copper keep-out under the whole antenna area** (no ground pour; a big copper plane under the loop detunes it), and the speaker at least 30 mm away.
+1. **PN532 on a lead (chosen for rev A).** The PN532 mounts to the underside of the case top with standoffs or double-sided tape, connected to J4 by a short 4-wire JST-PH lead. The carrier can sit anywhere in the case. Reads through 3-5 mm of plastic or wood.
+2. **PN532 plugged straight onto the carrier** (not used). Only works if the carrier sits right under the top of the case. Then the carrier needs a **cut-out or copper keep-out under the whole antenna area** (no ground pour; a big copper plane under the loop detunes it), and the speaker at least 30 mm away.
 
 Either way: keep the speaker magnet and the ESP32 at least 20-30 mm from the antenna, and no metal case top.
 
 ## Board outline
 
-- **Target: about 90 × 60 mm, 2 layers, 1.6 mm FR-4**, rectangular with 2 mm corner radius. **[OPEN: enclosure size]**
+- **Target: about 90 × 60 mm, 2 layers, 1.6 mm FR-4**, rectangular with 2 mm corner radius. No enclosure yet, so the case will be designed around the board.
 - **Mounting holes:** 4 × M3 (3.2 mm plated hole, 6.5 mm keep-out pad), 4 mm in from each corner. Add a fifth near the centre if the board flexes when buttons are pressed.
 - Rough placement (top view, USB-C and microSD on edges that face the outside of the case):
 
@@ -176,7 +175,7 @@ Either way: keep the speaker magnet and the ESP32 at least 20-30 mm from the ant
  │  │  J1 header row (all module signals)                   │   │
  │  │  J3 header row (all button signals)                   │   │
  │  └───────────────────────────────────────────────────────┘   │
- │  [microSD J5]      [J4 PN532]   [J3 power path / JP1]        │
+ │  [microSD J5]   [J4 PN532 lead]  [J3 power path / JP1]       │
  │ (o) [vol-] [back] [play] [fwd] [vol+]              [power]   (o) │
  └──────────────────────────────────────────────────────────────┘
 ```
@@ -190,7 +189,7 @@ Rev A is USB-powered only. The board is ready for a battery without a respin:
 - Cut JP1 and connect a charger/boost module (single-cell Li-ion, **load sharing**, at least 1.5 A at 5 V out) to J3: `VBUS_F` in, `+5V_SYS` out.
 - Q1 (amp mute) and Q2 (NFC power switch) let deep sleep actually save power.
 - A 2000 mAh cell gives roughly 4 hours of playback (see `HARDWARE.md`).
-- A rev B could put the charger on the board (e.g. a power-path charger plus boost), which is a larger design change. **[OPEN: battery in rev A or later]**
+- A rev B could put the charger on the board (e.g. a power-path charger plus boost), which is a larger design change. Decided: rev A is USB only and battery-ready.
 
 ## KiCad notes
 
@@ -216,11 +215,12 @@ Rev A is USB-powered only. The board is ready for a battery without a respin:
 4. Fit the amp and speaker: play the tone test at increasing volume and listen for crackle. Then play during a Wi-Fi download, the worst case.
 5. If crackle remains: scope the 5V at the amp during playback; try FB1 vs 0 Ω, the I2S series resistors, and confirm it's not in the audio data.
 
-## Open questions
+## Decisions and open questions
 
-1. **Enclosure and board size.** Is there a target case size, or should the case be designed around the board?
-2. **NFC placement.** PN532 on a lead under the lid (recommended), or plugged onto the carrier?
-3. **Buttons.** On-board tactile switches, panel buttons on a lead, or footprints for both?
-4. **Battery.** USB-only for rev A with a battery-ready power path (recommended), or charger on board now?
-5. **Separate 3.3 V regulator** for the PN532 and SD: include the footprint, or rely on the DevKit's?
-6. **Module dimensions.** DevKit header row spacing, the amp's header order and the PN532 header order need measuring on the actual boards.
+Decided for rev A: board about 90 × 60 mm with the case designed around it; PN532 on a cable under the lid; buttons on the carrier; USB power only, battery-ready.
+
+Still open:
+
+1. **microSD pins on the breadboard.** The carrier fixes CS 4, SCK 6, MOSI 5, MISO 7 either way, but this confirms whether the sketch's current SD settings have been tested.
+2. **DevKit header row spacing**, centre to centre, measured on the actual board. The amp's and PN532's header orders also need checking.
+3. **Separate 3.3 V regulator** for the PN532 and SD: the default is a do-not-fit footprint, used only if the DevKit's 3V3 sags.
