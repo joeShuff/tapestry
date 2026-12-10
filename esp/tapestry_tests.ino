@@ -3,8 +3,6 @@
 #include <ArduinoJson.h>
 #include <SPI.h>
 #include <SD.h>
-#include <Wire.h>
-#include <Adafruit_PN532.h>
 #include <ESP8266Audio.h>
 #include <AudioFileSourceSD.h>
 #include <AudioGeneratorMP3.h>
@@ -23,9 +21,13 @@
 // Tapestry server
 const char* SERVER_BASE_URL = "http://192.168.0.15:8120";
 
-// NFC reader - PN532 I2C
-constexpr int PN532_SDA = 8;
+// NFC readers - two PN532s in I2C mode. They share a fixed I2C address,
+// so each has its own bus. The figure reader can be left off; the player
+// runs with whichever readers it finds.
+constexpr int PN532_SDA = 8;          // card slot reader (Wire)
 constexpr int PN532_SCL = 9;
+constexpr int PN532_FIGURE_SDA = 14;  // figure dock reader (Wire1)
+constexpr int PN532_FIGURE_SCL = 47;
 
 // Audio - MAX98357A
 constexpr int I2S_BCLK = 15;
@@ -60,16 +62,26 @@ constexpr uint32_t SKIP_SECONDS   = 30;
 constexpr uint32_t REWIND_SECONDS = 2;    // backs up this far when a card resumes
 constexpr uint32_t POWER_HOLD_MS  = 3000;
 
-// NFC polling. A short timeout keeps the main loop responsive; a card counts
-// as removed after this many missed reads in a row.
-constexpr uint16_t NFC_TIMEOUT_MS = 100;
-constexpr int      CARD_MISSES    = 5;
+// NFC polling. The readers take turns, one poll every NFC_POLL_GAP_MS.
+// A tag counts as lifted when its reader hasn't seen it for NFC_REMOVE_MS.
+constexpr uint16_t NFC_TIMEOUT_MS  = 100;   // longest wait for one PN532 reply
+constexpr uint8_t  NFC_RETRIES     = 1;     // PN532 search retries per poll (0xFF = forever)
+constexpr uint32_t NFC_POLL_GAP_MS = 100;   // raise to 300-500 on battery
+constexpr uint32_t NFC_REMOVE_MS   = 700;
+
+// When the playing tag is lifted and the other reader still has a tag,
+// true plays that one (from where it was), false pauses until a tag is placed.
+constexpr bool FALLBACK_TO_OTHER_TAG = true;
+
+// How many tags remember where they were, so swapping between a card and a
+// figure carries on where each one stopped.
+constexpr int BOOKMARKS = 4;
+
+#include "nfc_readers.h"
 
 // ==========================================
 // GLOBAL OBJECTS
 // ==========================================
-
-Adafruit_PN532 nfc(-1, -1, &Wire);
 
 // Audio objects. The audio task and the main loop both use these,
 // so only touch them while holding audioLock.
@@ -80,8 +92,7 @@ SemaphoreHandle_t audioLock;
 volatile bool trackEnded = false;   // set by the audio task when the decoder stops
 
 // Player state (main loop only)
-String lastUID = "";            // card on the reader now
-int missedCardReads = 0;
+String lastUID = "";            // tag that should be playing now (see pollReaders)
 String loadedUID = "";          // card whose audio is loaded, playing or paused
 int loadedFile = -1;
 size_t loadedSize = 0;
@@ -89,6 +100,15 @@ uint32_t bytesPerSecond = 16000;   // estimated from the MP3 header; used for sk
 bool playing = false;
 uint32_t resumeByte = 0;        // where to carry on when paused
 int volume = START_VOLUME;
+
+// Where recently played tags stopped, so going back to one carries on.
+struct Bookmark {
+  String uid;
+  int file;
+  uint32_t pos;
+  uint32_t usedAt;
+};
+Bookmark bookmarks[BOOKMARKS];
 
 // Kept in RTC memory, which survives the power button's deep sleep,
 // so the card resumes where it was and the volume stays as it was.
@@ -764,6 +784,32 @@ void handleButton(Action action) {
 // HANDLE NFC CARD
 // ==========================================
 
+void saveBookmark() {
+  if (loadedUID == "" || loadedFile < 0) return;
+
+  Bookmark* slot = &bookmarks[0];
+
+  for (Bookmark& b : bookmarks) {
+    if (b.uid == loadedUID) { slot = &b; break; }
+    if (b.usedAt < slot->usedAt) slot = &b;   // otherwise reuse the oldest
+  }
+
+  *slot = { loadedUID, loadedFile, resumeByte, millis() };
+}
+
+bool takeBookmark(const String& uid, int& file, uint32_t& pos) {
+  for (Bookmark& b : bookmarks) {
+    if (b.uid != "" && b.uid == uid) {
+      file = b.file;
+      pos = b.pos;
+      b.uid = "";
+      return true;
+    }
+  }
+
+  return false;
+}
+
 void handleCard(String uid) {
 
   Serial.println("\n================================");
@@ -776,6 +822,24 @@ void handleCard(String uid) {
   // Same card back on the reader: carry on where it stopped.
   if (uid == loadedUID && loadedFile >= 0) {
     Serial.println("Resuming.");
+    resumePlayback();
+    return;
+  }
+
+  // Switching tags: remember where this one was.
+  if (playing) resumeByte = stopPlayback();
+  saveBookmark();
+
+  // A tag played recently (e.g. the figure, after the card is pulled out)
+  // carries on where it stopped.
+  int file;
+  uint32_t pos;
+
+  if (takeBookmark(uid, file, pos)) {
+    Serial.println("Resuming from bookmark.");
+    loadedUID = uid;
+    loadedFile = file;
+    resumeByte = pos;
     resumePlayback();
     return;
   }
@@ -877,31 +941,14 @@ void setup() {
   setVolume(volume);
   xTaskCreatePinnedToCore(audioTask, "audio", 8192, nullptr, 2, nullptr, 0);
 
-  // Initialise NFC
-  Serial.println("\nInitialising PN532...");
-
-  Wire.begin(PN532_SDA, PN532_SCL);
-
-  nfc.begin();
-
-  uint32_t version = nfc.getFirmwareVersion();
-
-  if (!version) {
-    Serial.println("ERROR: PN532 not detected!");
-    while (true) delay(1000);
-  }
-
-  Serial.println("PN532 detected!");
-
-  nfc.SAMConfig();
-
-  Serial.println("NFC reader ready!");
+  // Initialise the NFC readers
+  setupReaders();
 
   // Connect Wi-Fi
   connectWiFi();
 
   Serial.println("\nTapestry is ready!");
-  Serial.println("Waiting for NFC card...");
+  Serial.println("Waiting for a card or a figure...");
 }
 
 // ==========================================
@@ -922,48 +969,16 @@ void loop() {
     Serial.println("Playback finished.");
   }
 
-  uint8_t uid[7];
-  uint8_t uidLength;
+  // Both readers feed one "what should play" answer; see nfc_readers.h.
+  String active = pollReaders();
 
-  bool success = nfc.readPassiveTargetID(
-    PN532_MIFARE_ISO14443A,
-    uid,
-    &uidLength,
-    NFC_TIMEOUT_MS
-  );
+  if (active != lastUID) {
+    lastUID = active;
 
-  if (success) {
-
-    missedCardReads = 0;
-
-    String uidString = "";
-
-    for (uint8_t i = 0; i < uidLength; i++) {
-      if (uid[i] < 0x10) {
-        uidString += "0";
-      }
-
-      uidString += String(uid[i], HEX);
-    }
-
-    uidString.toUpperCase();
-
-    // Only trigger once while the same card remains present.
-    if (uidString != lastUID) {
-      lastUID = uidString;
-      handleCard(uidString);
-    }
-
-  } else {
-
-    missedCardReads++;
-
-    // Require multiple missed reads before considering
-    // the card removed.
-    if (missedCardReads >= CARD_MISSES && lastUID != "") {
-      lastUID = "";
-      missedCardReads = 0;
+    if (active == "") {
       handleCardRemoved();
+    } else {
+      handleCard(active);
     }
   }
 }

@@ -19,16 +19,16 @@ A two-layer PCB that the existing modules plug into. It replaces the breadboard 
 | U1 | ESP32-S3-DevKitC-1 N16R8 (or clone) | 2 × 1×22 female headers, 2.54 mm | See [DevKit footprint](#u1-esp32-s3-devkitc-1). |
 | U2 | MAX98357A breakout (Adafruit 3006 or clone) | 1×7 female header, 2.54 mm | Speaker wires to the amp's own terminal. |
 | J4 | PN532 NFC module V3, card slot reader | 4-pin JST-PH lead | Reader mounts beside the card slot. See [NFC placement](#nfc-placement). |
-| J6 | PN532 NFC module V3, figure reader | 4-pin JST-PH lead, on its own I2C bus | Reader mounts under the figure spot. Can be left unfitted until the firmware supports it. |
+| J6 | PN532 NFC module V3, figure reader | 4-pin JST-PH lead, on its own I2C bus | Reader mounts under the figure spot. The firmware supports it, and runs without it if it's left unfitted. |
 | J5 | microSD | Push-push microSD socket soldered to the carrier | Replaces the breakout; 3.3 V only. |
 | J1 | USB-C receptacle | SMD, power only | 5 V in. |
 | SW1-SW6 | Buttons | On-board tactile switches | A later board moves them into the case. |
 | J2 | Speaker | 2-pin JST-PH, wired to the amp terminal | Optional strain relief only, see [Speaker](#speaker). |
 | J3 | Power path header | 1×3, 2.54 mm, with solder jumper JP1 | For a future battery/charger module. |
 
-## Pin map (unchanged from the firmware)
+## Pin map (matches the firmware)
 
-The carrier hard-wires the pins the firmware already uses, so no firmware changes are needed. The microSD uses the set that the sketch uses now (CS 4, SCK 6, MOSI 5, MISO 7); those are four adjacent pins on the DevKit's J1 header, which makes routing short.
+The carrier hard-wires the pins the firmware uses (the figure reader's GPIO 14/47 are `PN532_FIGURE_SDA`/`PN532_FIGURE_SCL` in the sketch). The microSD uses the set that the sketch uses now (CS 4, SCK 6, MOSI 5, MISO 7); those are four adjacent pins on the DevKit's J1 header, which makes routing short.
 
 | Function | GPIO | DevKit header pin | Carrier net |
 |---|---|---|---|
@@ -56,7 +56,7 @@ The carrier hard-wires the pins the firmware already uses, so no firmware change
 | SD card detect (optional) | 1 | J3-4 | SD_DET |
 | NFC power switch (future) | 21 | J3-18 | NFC_PWR_EN |
 
-**Two NFC readers.** The final player has a card slot and a spot for a figure, each with its own PN532. Every PN532 has the same fixed I2C address (0x24), so the two can't share a bus. The ESP32-S3 has two I2C controllers, so the second reader gets its own bus on GPIO 14 and 47 (`Wire1` in Arduino, passed to a second `Adafruit_PN532`). Both readers use I2C mode, so they're wired the same way. The firmware should poll them one at a time, not both at once, so their RF fields don't interfere.
+**Two NFC readers.** The final player has a card slot and a spot for a figure, each with its own PN532. Every PN532 has the same fixed I2C address (0x24), so the two can't share a bus. The ESP32-S3 has two I2C controllers, so the second reader gets its own bus on GPIO 14 and 47 (`Wire1` in Arduino, passed to a second `Adafruit_PN532`). Both readers use I2C mode, so they're wired the same way. The firmware (`esp/nfc_readers.h`) polls them one at a time and switches each reader's RF field off by command straight after its poll, so the two fields are never on together. When both have a tag, the one placed most recently plays; lifting it hands back to the other.
 
 Header pin numbers are from Espressif's DevKitC-1 v1.1 user guide. Check a clone's silkscreen against this before ordering.
 
@@ -146,7 +146,8 @@ A 3-way solder jumper JP3 on the amp's GAIN pin: open = 9 dB (current), to GND =
 - Elechouse V3 header for I2C: GND, VCC, SDA, SCL (check the silkscreen; order differs by clone). DIP switch set to I2C (1 ON, 2 OFF).
 - 4.7 kΩ I2C pull-ups to 3V3 as do-not-fit footprints (the module has its own).
 - J4 and J6 are identical footprints with the same pin order; only the I2C bus differs. Silkscreen them `NFC CARD` and `NFC FIGURE`.
-- Optional future P-MOSFET high-side switch (Q2, e.g. AO3401) on the readers' 3V3, gate on GPIO 21, so a battery build can turn both readers off in deep sleep. Bridged by default with a solder jumper.
+- Optional future P-MOSFET high-side switch (Q2, e.g. AO3401) on the readers' 3V3, gate on GPIO 21, so a battery build can turn both readers off in deep sleep. One switch covers both readers. Bridged by default with a solder jumper.
+- Route each reader's SDA/SCL pair together with a ground, and keep the two buses apart from each other and from the I2S lines. The JST leads to the readers should be as short as the case allows (under 15 cm).
 
 ### Buttons
 
@@ -230,4 +231,4 @@ Still open:
 
 1. **microSD pins on the breadboard.** The carrier fixes CS 4, SCK 6, MOSI 5, MISO 7 either way, but this confirms whether the sketch's current SD settings have been tested.
 2. **DevKit header row spacing**, centre to centre, measured on the actual board. The amp's and PN532's header orders also need checking.
-3. **Firmware for the second reader.** The sketch reads one PN532 today. Reading both on `Wire` and `Wire1`, and deciding what happens when a card and a figure are both present, is firmware work outside this spec.
+3. ~~Firmware for the second reader.~~ Done: both readers on `Wire` and `Wire1`, polled in turn, most recently placed tag wins (see `esp/README.md`). Still to test on hardware.
