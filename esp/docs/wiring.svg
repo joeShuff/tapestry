@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="640" viewBox="0 0 1000 640" font-family="Helvetica, Arial, sans-serif" font-size="14">
+<rect width="1000" height="640" fill="#ffffff"/>
+<text x="500" y="36" text-anchor="middle" font-size="20" font-weight="bold">Tapestry player wiring (ESP32-S3)</text>
+<rect x="40" y="80" width="180" height="230" rx="8" fill="#e8f1fb" stroke="#333" stroke-width="2"/>
+<text x="130.0" y="104" text-anchor="middle" font-weight="bold">PN532 NFC module</text>
+<text x="130.0" y="280" text-anchor="middle" font-size="12" fill="#555">DIP switch: I2C</text>
+<text x="130.0" y="296" text-anchor="middle" font-size="12" fill="#555">(1 ON, 2 OFF)</text>
+<rect x="40" y="340" width="180" height="270" rx="8" fill="#f4ecfb" stroke="#333" stroke-width="2"/>
+<text x="130.0" y="364" text-anchor="middle" font-weight="bold">microSD module (SPI)</text>
+<rect x="390" y="70" width="220" height="550" rx="8" fill="#e9f6e9" stroke="#333" stroke-width="2"/>
+<text x="500.0" y="94" text-anchor="middle" font-weight="bold">ESP32-S3-DevKitC-1</text>
+<text x="500.0" y="590" text-anchor="middle" font-size="12" fill="#555">N16R8</text>
+<text x="500.0" y="606" text-anchor="middle" font-size="12" fill="#555">(GPIO · function)</text>
+<rect x="780" y="80" width="180" height="280" rx="8" fill="#fbefe6" stroke="#333" stroke-width="2"/>
+<text x="870.0" y="104" text-anchor="middle" font-weight="bold">MAX98357A amp</text>
+<text x="870.0" y="330" text-anchor="middle" font-size="12" fill="#555">GAIN, SD: leave</text>
+<text x="870.0" y="346" text-anchor="middle" font-size="12" fill="#555">unconnected</text>
+<line x1="220" y1="130" x2="390" y2="130" stroke="#e67e00" stroke-width="4"/>
+<circle cx="220" cy="130" r="5" fill="#e67e00"/><circle cx="390" cy="130" r="5" fill="#e67e00"/>
+<text x="208" y="135" text-anchor="end">VCC</text><text x="402" y="135">3V3</text>
+<line x1="220" y1="170" x2="390" y2="170" stroke="#1f6fd1" stroke-width="4"/>
+<circle cx="220" cy="170" r="5" fill="#1f6fd1"/><circle cx="390" cy="170" r="5" fill="#1f6fd1"/>
+<text x="208" y="175" text-anchor="end">SDA</text><text x="402" y="175">GPIO8 · SDA</text>
+<line x1="220" y1="210" x2="390" y2="210" stroke="#c9a000" stroke-width="4"/>
+<circle cx="220" cy="210" r="5" fill="#c9a000"/><circle cx="390" cy="210" r="5" fill="#c9a000"/>
+<text x="208" y="215" text-anchor="end">SCL</text><text x="402" y="215">GPIO9 · SCL</text>
+<line x1="220" y1="250" x2="390" y2="250" stroke="#222" stroke-width="4"/>
+<circle cx="220" cy="250" r="5" fill="#222"/><circle cx="390" cy="250" r="5" fill="#222"/>
+<text x="208" y="255" text-anchor="end">GND</text><text x="402" y="255">GND</text>
+<line x1="220" y1="390" x2="390" y2="390" stroke="#d14f9a" stroke-width="4"/>
+<circle cx="220" cy="390" r="5" fill="#d14f9a"/><circle cx="390" cy="390" r="5" fill="#d14f9a"/>
+<text x="208" y="395" text-anchor="end">CS</text><text x="402" y="395">GPIO4 · CS</text>
+<line x1="220" y1="430" x2="390" y2="430" stroke="#8a5a2b" stroke-width="4"/>
+<circle cx="220" cy="430" r="5" fill="#8a5a2b"/><circle cx="390" cy="430" r="5" fill="#8a5a2b"/>
+<text x="208" y="435" text-anchor="end">SCK</text><text x="402" y="435">GPIO6 · SCK</text>
+<line x1="220" y1="470" x2="390" y2="470" stroke="#2a8f8f" stroke-width="4"/>
+<circle cx="220" cy="470" r="5" fill="#2a8f8f"/><circle cx="390" cy="470" r="5" fill="#2a8f8f"/>
+<text x="208" y="475" text-anchor="end">MOSI</text><text x="402" y="475">GPIO5 · MOSI</text>
+<line x1="220" y1="510" x2="390" y2="510" stroke="#6b6bd6" stroke-width="4"/>
+<circle cx="220" cy="510" r="5" fill="#6b6bd6"/><circle cx="390" cy="510" r="5" fill="#6b6bd6"/>
+<text x="208" y="515" text-anchor="end">MISO</text><text x="402" y="515">GPIO7 · MISO</text>
+<line x1="220" y1="550" x2="390" y2="550" stroke="#e67e00" stroke-width="4"/>
+<circle cx="220" cy="550" r="5" fill="#e67e00"/><circle cx="390" cy="550" r="5" fill="#e67e00"/>
+<text x="208" y="555" text-anchor="end">VCC</text><text x="402" y="555">3V3 (or 5V)</text>
+<line x1="220" y1="580" x2="390" y2="580" stroke="#222" stroke-width="4"/>
+<circle cx="220" cy="580" r="5" fill="#222"/><circle cx="390" cy="580" r="5" fill="#222"/>
+<text x="208" y="585" text-anchor="end">GND</text><text x="402" y="585">GND</text>
+<line x1="610" y1="130" x2="780" y2="130" stroke="#d11f1f" stroke-width="4"/>
+<circle cx="610" cy="130" r="5" fill="#d11f1f"/><circle cx="780" cy="130" r="5" fill="#d11f1f"/>
+<text x="598" y="135" text-anchor="end">5V</text><text x="792" y="135">Vin</text>
+<line x1="610" y1="170" x2="780" y2="170" stroke="#222" stroke-width="4"/>
+<circle cx="610" cy="170" r="5" fill="#222"/><circle cx="780" cy="170" r="5" fill="#222"/>
+<text x="598" y="175" text-anchor="end">GND</text><text x="792" y="175">GND</text>
+<line x1="610" y1="220" x2="780" y2="220" stroke="#8a3ccf" stroke-width="4"/>
+<circle cx="610" cy="220" r="5" fill="#8a3ccf"/><circle cx="780" cy="220" r="5" fill="#8a3ccf"/>
+<text x="598" y="225" text-anchor="end">GPIO15 · BCLK</text><text x="792" y="225">BCLK</text>
+<line x1="610" y1="260" x2="780" y2="260" stroke="#1a9a4a" stroke-width="4"/>
+<circle cx="610" cy="260" r="5" fill="#1a9a4a"/><circle cx="780" cy="260" r="5" fill="#1a9a4a"/>
+<text x="598" y="265" text-anchor="end">GPIO16 · LRC</text><text x="792" y="265">LRC</text>
+<line x1="610" y1="300" x2="780" y2="300" stroke="#0aa3b5" stroke-width="4"/>
+<circle cx="610" cy="300" r="5" fill="#0aa3b5"/><circle cx="780" cy="300" r="5" fill="#0aa3b5"/>
+<text x="598" y="305" text-anchor="end">GPIO17 · DIN</text><text x="792" y="305">DIN</text>
+<line x1="715" y1="130" x2="715" y2="144" stroke="#d11f1f" stroke-width="2"/>
+<line x1="703" y1="144" x2="727" y2="144" stroke="#333" stroke-width="3"/>
+<path d="M703,156 Q715,150 727,156" fill="none" stroke="#333" stroke-width="3"/>
+<line x1="715" y1="153" x2="715" y2="170" stroke="#222" stroke-width="2"/>
+<circle cx="715" cy="130" r="3" fill="#d11f1f"/><circle cx="715" cy="170" r="3" fill="#222"/>
+<text x="715" y="110" text-anchor="middle" font-size="11" fill="#555">470 µF (recommended)</text>
+<circle cx="830" cy="360" r="5" fill="#333"/><circle cx="910" cy="360" r="5" fill="#333"/>
+<text x="818" y="386" text-anchor="middle">+</text><text x="922" y="386" text-anchor="middle">−</text>
+<polyline points="830,360 830,430 852,430" fill="none" stroke="#d11f1f" stroke-width="3"/>
+<polyline points="910,360 910,430 888,430" fill="none" stroke="#222" stroke-width="3"/>
+<rect x="852" y="418" width="14" height="24" fill="#ddd" stroke="#333" stroke-width="2"/>
+<polygon points="866,418 888,404 888,456 866,442" fill="#ddd" stroke="#333" stroke-width="2"/>
+<text x="870" y="480" text-anchor="middle" font-size="12">Speaker, 4 Ω 3 W</text>
+<text x="870" y="496" text-anchor="middle" font-size="12">across OUT+ and OUT−</text>
+<rect x="680" y="540" width="200" height="56" rx="8" fill="#f3f3f3" stroke="#333" stroke-width="2"/>
+<text x="780" y="564" text-anchor="middle" font-weight="bold">5 V 2 A USB supply</text>
+<text x="780" y="582" text-anchor="middle" font-size="12" fill="#555">into either USB-C port</text>
+<polyline points="680,568 610,568" fill="none" stroke="#d11f1f" stroke-width="4"/>
+</svg>
