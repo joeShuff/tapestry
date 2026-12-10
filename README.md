@@ -21,7 +21,7 @@ An open source, fully local alternative to Yoto and Tonies. Tap an NFC card or f
     pip install -r requirements.txt
     python server.py        # portal at http://<host>:8080
 
-**Player** (Raspberry Pi): follow `player/SETUP.md`. You can test everything with typed card IDs before the NFC hardware arrives.
+**Player** (Raspberry Pi): parts and wiring are in `player/HARDWARE.md`; setup is in `player/SETUP.md`. You can test everything with typed card IDs before the NFC hardware arrives.
 
 ## Status
 

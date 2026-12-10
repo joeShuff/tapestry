@@ -20,7 +20,7 @@ Replace `pi` and `card-pi` with your username and hostname throughout.
 
 ## Part 2: when the parts arrive
 
-1. Power off, wire it per the diagrams, power on.
+1. Power off, wire it per [HARDWARE.md](HARDWARE.md) (parts list, pin map, wiring diagram and power plan), power on.
 2. **Enable I2C and the amp.** `sudo raspi-config nonint do_i2c 0`, then add to `/boot/firmware/config.txt`:
    ```
    dtparam=i2c_arm_baudrate=10000
