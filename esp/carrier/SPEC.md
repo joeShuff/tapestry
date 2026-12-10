@@ -18,7 +18,8 @@ A two-layer PCB that the existing modules plug into. It replaces the breadboard 
 |---|---|---|---|
 | U1 | ESP32-S3-DevKitC-1 N16R8 (or clone) | 2 × 1×22 female headers, 2.54 mm | See [DevKit footprint](#u1-esp32-s3-devkitc-1). |
 | U2 | MAX98357A breakout (Adafruit 3006 or clone) | 1×7 female header, 2.54 mm | Speaker wires to the amp's own terminal. |
-| J4 | PN532 NFC module V3 | 4-pin JST-PH lead | Reader mounts under the case lid. See [NFC placement](#nfc-placement). |
+| J4 | PN532 NFC module V3, card slot reader | 4-pin JST-PH lead | Reader mounts beside the card slot. See [NFC placement](#nfc-placement). |
+| J6 | PN532 NFC module V3, figure reader | 4-pin JST-PH lead, on its own I2C bus | Reader mounts under the figure spot. Can be left unfitted until the firmware supports it. |
 | J5 | microSD | Push-push microSD socket soldered to the carrier | Replaces the breakout; 3.3 V only. |
 | J1 | USB-C receptacle | SMD, power only | 5 V in. |
 | SW1-SW6 | Buttons | On-board tactile switches | A later board moves them into the case. |
@@ -39,8 +40,10 @@ The carrier hard-wires the pins the firmware already uses, so no firmware change
 | I2S LRC | 16 | J1-9 | I2S_LRC |
 | I2S DIN | 17 | J1-10 | I2S_DIN |
 | Amp mute (new, optional) | 18 | J1-11 | AMP_MUTE |
-| NFC SDA | 8 | J1-12 | I2C_SDA |
-| NFC SCL | 9 | J1-15 | I2C_SCL |
+| NFC 1 (card) SDA | 8 | J1-12 | I2C_SDA |
+| NFC 1 (card) SCL | 9 | J1-15 | I2C_SCL |
+| NFC 2 (figure) SDA | 14 | J1-20 | I2C2_SDA |
+| NFC 2 (figure) SCL | 47 | J3-17 | I2C2_SCL |
 | 3V3 out | | J1-1, J1-2 | +3V3 |
 | 5V in | | J1-21 | +5V_DEV |
 | GND | | J1-22, J3-1, J3-21, J3-22 | GND |
@@ -53,9 +56,11 @@ The carrier hard-wires the pins the firmware already uses, so no firmware change
 | SD card detect (optional) | 1 | J3-4 | SD_DET |
 | NFC power switch (future) | 21 | J3-18 | NFC_PWR_EN |
 
+**Two NFC readers.** The final player has a card slot and a spot for a figure, each with its own PN532. Every PN532 has the same fixed I2C address (0x24), so the two can't share a bus. The ESP32-S3 has two I2C controllers, so the second reader gets its own bus on GPIO 14 and 47 (`Wire1` in Arduino, passed to a second `Adafruit_PN532`). Both readers use I2C mode, so they're wired the same way. The firmware should poll them one at a time, not both at once, so their RF fields don't interfere.
+
 Header pin numbers are from Espressif's DevKitC-1 v1.1 user guide. Check a clone's silkscreen against this before ordering.
 
-Pins still unused after this: 14, 47 and the ones the firmware already says to avoid.
+That uses every free general-purpose pin. GPIO 1 (SD card detect) and 21 (NFC power) are optional, so they're the ones to take back if something else needs a pin.
 
 ## Power
 
@@ -77,12 +82,12 @@ USB-C ─ F1 ─┬─ D1 (TVS)
                           │
                        C1 bulk + C2
 
-DevKit's own 3.3 V LDO ── +3V3 ── PN532 (J4), microSD (J5)
+3.3 V LDO ── +3V3 ── PN532 ×2 (J4, J6), microSD (J5)
 ```
 
 - **The amp gets its own branch** straight from the input, not through the DevKit, and the ESP32's Wi-Fi bursts don't share a thin trace with it.
 - **D2, Schottky diode** (SS34 or similar, 3 A) from `+5V_SYS` to the DevKit's 5V pin. It stops the carrier's supply from back-feeding a computer when the DevKit's own USB port is also plugged in for flashing. The DevKit then sees about 4.6 V, which its LDO handles. Side effect: when only the DevKit's USB port is plugged in, the amp has no power. That's fine for flashing; play audio with the carrier's USB-C plugged in.
-- **3.3 V comes from the DevKit's LDO** via its 3V3 pins. Load is about 350 mA (ESP32 peak) + 150 mA (PN532) + 100 mA (SD), within the DevKit regulator's rating but not by a wide margin. Optional: footprint for a separate 3.3 V LDO (U3, e.g. AP2112K-3.3, SOT-23-5) feeding just the PN532 and SD, selected by solder jumper JP2, fitted only if the 3V3 rail turns out to sag. Default: footprint included, not fitted.
+- **3.3 V for the readers and SD card.** With two readers the 3.3 V load is about 350 mA (ESP32 peak) + 2 × 150 mA (PN532s) + 100 mA (SD), which is too much for the DevKit's own regulator. So a separate 3.3 V LDO (U3, about 1 A, e.g. AMS1117-3.3 in SOT-223, or AP2114H-3.3) runs from `+5V_SYS` and powers the PN532s and the SD card. The DevKit's regulator then powers only the ESP32. Solder jumper JP2 can feed those parts from the DevKit's 3V3 instead, which is enough with only one reader fitted. Both rails share GND, and the SD signals are 3.3 V on each side.
 
 ### Decoupling and bulk capacitance (the crackle fix)
 
@@ -93,7 +98,8 @@ DevKit's own 3.3 V LDO ── +3V3 ── PN532 (J4), microSD (J5)
 | C3 | 470 µF, 10 V electrolytic, through-hole or SMD can | Within 5 mm of the amp header's Vin pin | The amp pulls current in bursts at audio rate; this is the capacitor from the breadboard notes, now in the right place |
 | C4 | 10 µF X5R + 100 nF | Directly at the amp header Vin/GND pins | |
 | C5 | 22 µF + 100 nF | At the DevKit 5V pin | |
-| C6 | 10 µF + 100 nF | At the PN532 connector, 3V3 to GND | PN532 RF field switches on and off while polling |
+| C6, C8 | 10 µF + 100 nF each | At each PN532 connector (J4, J6), 3V3 to GND | PN532 RF field switches on and off while polling |
+| C9 | 10 µF in, 22 µF out + 100 nF | At U3 | LDO stability |
 | C7 | 10 µF + 100 nF | At the microSD socket | SD write bursts |
 | FB1 | Ferrite bead, 600 Ω @ 100 MHz, ≥ 2 A, 0805 | In series in the DevKit branch (before D2) | Keeps Wi-Fi noise off the amp branch. Footprint shared with a 0 Ω link so it can be swapped. |
 
@@ -135,11 +141,12 @@ A 3-way solder jumper JP3 on the amp's GAIN pin: open = 9 dB (current), to GND =
 - 3.3 V only, no level shifter needed. 10 kΩ pull-ups on CS, MOSI, MISO, and DAT1/DAT2 (unused in SPI mode).
 - Card-detect switch to GPIO 1 with a 10 kΩ pull-up (optional; firmware ignores it today).
 
-### J4: PN532
+### J4 and J6: PN532 readers
 
 - Elechouse V3 header for I2C: GND, VCC, SDA, SCL (check the silkscreen; order differs by clone). DIP switch set to I2C (1 ON, 2 OFF).
 - 4.7 kΩ I2C pull-ups to 3V3 as do-not-fit footprints (the module has its own).
-- Optional future P-MOSFET high-side switch (Q2, e.g. AO3401) on the PN532's 3V3, gate on GPIO 21, so a battery build can turn the reader off in deep sleep. Bridged by default with a solder jumper.
+- J4 and J6 are identical footprints with the same pin order; only the I2C bus differs. Silkscreen them `NFC CARD` and `NFC FIGURE`.
+- Optional future P-MOSFET high-side switch (Q2, e.g. AO3401) on the readers' 3V3, gate on GPIO 21, so a battery build can turn both readers off in deep sleep. Bridged by default with a solder jumper.
 
 ### Buttons
 
@@ -153,9 +160,9 @@ The MAX98357A's speaker outputs are on the module's own terminal, not its 7-pin 
 
 ## NFC placement
 
-The PN532's antenna loop has to sit flat just under the spot where cards go, with no copper, metal or speaker magnet close to it. Two ways to do that:
+Each PN532's antenna loop has to sit flat right next to where its tag goes: one beside the card slot, one just under the figure spot. Keep copper, metal and the speaker magnet away from both. Keep the two antennas **at least 50 mm apart** (more is better) and not facing each other, so one reader doesn't detune the other or read the other's tag. Two ways to mount them:
 
-1. **PN532 on a lead (chosen for rev A).** The PN532 mounts to the underside of the case top with standoffs or double-sided tape, connected to J4 by a short 4-wire JST-PH lead. The carrier can sit anywhere in the case. Reads through 3-5 mm of plastic or wood.
+1. **PN532 on a lead (chosen for rev A).** Each PN532 mounts to the case with standoffs or double-sided tape, beside the card slot or under the figure spot, connected to J4 or J6 by a short 4-wire JST-PH lead. The carrier can sit anywhere in the case. Reads through 3-5 mm of plastic or wood.
 2. **PN532 plugged straight onto the carrier** (not used). Only works if the carrier sits right under the top of the case. Then the carrier needs a **cut-out or copper keep-out under the whole antenna area** (no ground pour; a big copper plane under the loop detunes it), and the speaker at least 30 mm away.
 
 Either way: keep the speaker magnet and the ESP32 at least 20-30 mm from the antenna, and no metal case top.
@@ -175,7 +182,7 @@ Either way: keep the speaker magnet and the ESP32 at least 20-30 mm from the ant
  │  │  J1 header row (all module signals)                   │   │
  │  │  J3 header row (all button signals)                   │   │
  │  └───────────────────────────────────────────────────────┘   │
- │  [microSD J5]   [J4 PN532 lead]  [J3 power path / JP1]       │
+ │  [microSD J5]  [J4 NFC card] [J6 NFC figure] [U3] [J3/JP1]   │
  │ (o) [vol-] [back] [play] [fwd] [vol+]              [power]   (o) │
  └──────────────────────────────────────────────────────────────┘
 ```
@@ -211,16 +218,16 @@ Rev A is USB-powered only. The board is ready for a battery without a respin:
 
 1. Before fitting modules: power from USB-C, check 5 V on the amp header and about 4.6 V on the DevKit 5V pin, and no short on 3V3.
 2. Fit the DevKit only: flash, check serial output and Wi-Fi.
-3. Fit the microSD and PN532: check the card mounts and a tag reads.
+3. Fit the microSD and the card reader (J4): check the card mounts and a tag reads. Then fit the figure reader (J6) and check both read, one at a time and with tags on both.
 4. Fit the amp and speaker: play the tone test at increasing volume and listen for crackle. Then play during a Wi-Fi download, the worst case.
 5. If crackle remains: scope the 5V at the amp during playback; try FB1 vs 0 Ω, the I2S series resistors, and confirm it's not in the audio data.
 
 ## Decisions and open questions
 
-Decided for rev A: board about 90 × 60 mm with the case designed around it; PN532 on a cable under the lid; buttons on the carrier; USB power only, battery-ready.
+Decided for rev A: board about 90 × 60 mm with the case designed around it; two PN532 readers on cables (card slot and figure spot); buttons on the carrier; USB power only, battery-ready.
 
 Still open:
 
 1. **microSD pins on the breadboard.** The carrier fixes CS 4, SCK 6, MOSI 5, MISO 7 either way, but this confirms whether the sketch's current SD settings have been tested.
 2. **DevKit header row spacing**, centre to centre, measured on the actual board. The amp's and PN532's header orders also need checking.
-3. **Separate 3.3 V regulator** for the PN532 and SD: the default is a do-not-fit footprint, used only if the DevKit's 3V3 sags.
+3. **Firmware for the second reader.** The sketch reads one PN532 today. Reading both on `Wire` and `Wire1`, and deciding what happens when a card and a figure are both present, is firmware work outside this spec.
