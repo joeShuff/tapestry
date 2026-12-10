@@ -2,7 +2,7 @@
 
 A two-layer PCB that the existing modules plug into. It replaces the breadboard and jumper wires, adds proper power input and decoupling (aimed at the audio crackle), and gives the buttons, speaker and NFC reader fixed connectors. It is not a fully integrated board: the ESP32-S3 dev board and the MAX98357A amp stay as plug-in modules, so either can be swapped.
 
-> Status: draft for review. Items marked **[OPEN]** are waiting on a decision (see [Open questions](#open-questions)). Dimensions of third-party modules must be measured on the actual boards before layout, because clones differ.
+> Status: draft for review. Remaining questions are listed under [Decisions and open questions](#decisions-and-open-questions). Dimensions of third-party modules must be measured on the actual boards before layout, because clones differ.
 
 ## Goals
 
@@ -82,7 +82,7 @@ DevKit's own 3.3 V LDO ── +3V3 ── PN532 (J4), microSD (J5)
 
 - **The amp gets its own branch** straight from the input, not through the DevKit, and the ESP32's Wi-Fi bursts don't share a thin trace with it.
 - **D2, Schottky diode** (SS34 or similar, 3 A) from `+5V_SYS` to the DevKit's 5V pin. It stops the carrier's supply from back-feeding a computer when the DevKit's own USB port is also plugged in for flashing. The DevKit then sees about 4.6 V, which its LDO handles. Side effect: when only the DevKit's USB port is plugged in, the amp has no power. That's fine for flashing; play audio with the carrier's USB-C plugged in.
-- **3.3 V comes from the DevKit's LDO** via its 3V3 pins. Load is about 350 mA (ESP32 peak) + 150 mA (PN532) + 100 mA (SD), within the DevKit regulator's rating but not by a wide margin. Optional: footprint for a separate 3.3 V LDO (U3, e.g. AP2112K-3.3, SOT-23-5) feeding just the PN532 and SD, selected by solder jumper JP2, fitted only if the 3V3 rail turns out to sag. **[OPEN: include or skip]**
+- **3.3 V comes from the DevKit's LDO** via its 3V3 pins. Load is about 350 mA (ESP32 peak) + 150 mA (PN532) + 100 mA (SD), within the DevKit regulator's rating but not by a wide margin. Optional: footprint for a separate 3.3 V LDO (U3, e.g. AP2112K-3.3, SOT-23-5) feeding just the PN532 and SD, selected by solder jumper JP2, fitted only if the 3V3 rail turns out to sag. Default: footprint included, not fitted.
 
 ### Decoupling and bulk capacitance (the crackle fix)
 
