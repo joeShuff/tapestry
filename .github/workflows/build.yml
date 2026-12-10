@@ -27,8 +27,8 @@ permissions:
 
 env:
   FQBN: esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi,PartitionScheme=app3M_fat9M_16MB
-  # Leave empty for the newest esp32 core, or pin e.g. "3.3.4".
-  ESP32_CORE_VERSION: ""
+  # Pinned: core 4.x (ESP-IDF 6) drops APIs the sketch uses. Empty = newest.
+  ESP32_CORE_VERSION: "3.3.10"
   FW_ASSET: tapestry-esp32s3
 
 jobs:
