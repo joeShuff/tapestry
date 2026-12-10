@@ -6,7 +6,7 @@ from collections import namedtuple
 
 log = logging.getLogger(__name__)
 Event = namedtuple("Event", "kind uid data", defaults=(None, None))
-PRESENT, REMOVED, QUIT, BUTTON = "present", "removed", "quit", "button"
+PRESENT, REMOVED, QUIT = "present", "removed", "quit"
 
 
 class TagTracker:
@@ -44,21 +44,13 @@ class TagTracker:
 
 
 class StdinReader:
-    """For testing without hardware: type a card ID to tap it, press Enter on an empty line to remove it.
-
-    The buttons have shortcuts too. None of these characters are hex, so they can't clash with card IDs.
-    """
-    KEYS = {"p": "play_pause", "<": "skip_back", ">": "skip_forward", "-": "volume_down", "+": "volume_up"}
+    """For testing without hardware: type a card ID to tap it, press Enter on an empty line to remove it."""
 
     def events(self):
-        print("Type a card ID to place a card. Empty line removes it. Ctrl+D quits.\n"
-              "Buttons: p play/pause, < > skip, - + volume.", flush=True)
+        print("Type a card ID to place a card. Empty line removes it. Ctrl+D quits.", flush=True)
         for line in sys.stdin:
-            text = line.strip()
-            if text.lower() in self.KEYS:
-                yield Event(BUTTON, self.KEYS[text.lower()])
-            else:
-                yield Event(PRESENT, text.upper()) if text else Event(REMOVED)
+            uid = line.strip().upper()
+            yield Event(PRESENT, uid) if uid else Event(REMOVED)
 
 
 class PN532Reader:

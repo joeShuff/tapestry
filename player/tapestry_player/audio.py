@@ -34,18 +34,6 @@ class MpvPlayer:
     def resume(self) -> None:
         self.command("set_property", "pause", False)
 
-    def set_volume(self, volume: int) -> None:
-        self.volume = volume
-        if self.running:  # otherwise mpv picks it up when it starts
-            self.command("set_property", "volume", volume)
-
-    def skip(self, direction: int, seconds: float) -> None:
-        """Next/previous chapter if the file has chapters, otherwise jump `seconds` forward or back."""
-        if (self.command("get_property", "chapters").get("data") or 0) > 1:
-            self.command("add", "chapter", direction)
-        else:
-            self.command("seek", direction * seconds, "relative")
-
     @property
     def running(self) -> bool:
         return self.proc is not None and self.proc.poll() is None

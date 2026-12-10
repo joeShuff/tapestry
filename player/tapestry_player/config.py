@@ -1,6 +1,6 @@
 """Settings: defaults, overridden by a TOML file."""
 import tomllib
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, fields
 from pathlib import Path
 
 
@@ -10,14 +10,7 @@ class Config:
     data_dir: Path = Path("~/.local/share/tapestry")
     reader: str = "pn532"         # "pn532" or "stdin" (type card IDs, for testing)
     audio_device: str = "auto"    # "auto", "null" (no sound), or a name from `mpv --audio-device=help`
-    volume: int = 70              # volume at start-up, 0-100
-    max_volume: int = 100         # the volume buttons won't go above this
-    volume_step: int = 5
-    skip_seconds: float = 30.0    # skip buttons jump this far, or by a chapter when the file has chapters
-    buttons: bool = False         # read the GPIO buttons (see SETUP.md for wiring)
-    button_pins: dict = field(default_factory=dict)  # override pins, e.g. {volume_up = 5}; false turns one off
-    shutdown_hold: float = 3.0    # seconds to hold the shutdown button
-    shutdown_command: list = field(default_factory=lambda: ["sudo", "-n", "systemctl", "poweroff"])
+    volume: int = 70
     tag_misses: int = 3           # missed polls before a card counts as removed
     lookup_timeout: float = 3.0
     download_timeout: float = 30.0
