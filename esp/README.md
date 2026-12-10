@@ -4,9 +4,40 @@ Arduino firmware for an ESP32-S3 DevKitC-1 (N16R8) with two PN532 NFC readers (c
 
 ## First-time setup
 
-1. Copy `secrets.example.h` to `secrets.h` in this folder and put your Wi-Fi name and password in it. Git ignores `secrets.h`.
-2. Set `SERVER_BASE_URL` at the top of the sketch.
-3. Libraries: ArduinoJson, Adafruit PN532 (with Adafruit BusIO) and ESP8266Audio. Board: ESP32S3 Dev Module, ESP32 Arduino core 3.x.
+1. Libraries: ArduinoJson (v7), ESP Async WebServer and Async TCP (both by ESP32Async), Adafruit PN532 (with Adafruit BusIO) and ESP8266Audio. They are listed in `libraries.txt`. Board: ESP32S3 Dev Module, ESP32 Arduino core 3.x, 16 MB flash.
+2. Flash the firmware. With no Wi-Fi saved, the player starts its own open Wi-Fi network called `Tapestry-XXXX`. Join it from a phone or laptop: the set-up page should pop up by itself; if it doesn't, open http://192.168.4.1/.
+3. Under Settings, pick your home Wi-Fi and enter its password. The player restarts and joins it.
+4. Open http://tapestry-xxxx.local/ (the last four characters of the player's MAC address, shown on the set-up page), or use the Tapestry app, which finds players for you.
+
+`secrets.h` is now optional. If you create one from `secrets.example.h`, its Wi-Fi details are used until you save different ones in the portal.
+
+## The web portal
+
+The player serves its own portal, so no separate server is needed:
+
+- **Waiting**: cards the player read but doesn't know. Assign audio to one in two taps.
+- **Cards**: every card and what it plays. "Add card" offers the card last tapped on the player, so nobody types IDs.
+- **Audio**: upload MP3s (with a progress bar; large audiobooks are fine), rename, replace, delete, preview in the browser or play on the player's speaker.
+- **Settings**: the player's name, Wi-Fi, where cards and audio come from, and device details.
+- A now-playing bar with play/pause and volume.
+
+Everything lives on the SD card under `/tapestry/`: `library.json` (files and card mappings), `audio/<id>.mp3`, and `cache/` for server audio. Settings (Wi-Fi, name, audio source) are kept in the ESP32's flash (NVS), so they survive an SD card swap.
+
+The page itself is `web/index.html`, `web/style.css` and `web/app.js`, bundled and gzipped into `portal_assets.h` (about 8 KB) so it ships inside the firmware and OTA updates carry it. After editing anything in `web/`, run `python3 web/build.py` (or `--check` to see if the header is stale).
+
+### Using a Tapestry server instead
+
+For several players sharing one library, run the server in `server/` and choose "From a Tapestry server" under Settings with its address (e.g. `http://192.168.0.15:8120`). The player then looks cards up on the server and caches their audio on its SD card, checked by SHA-256, as before. Its own library stays on the SD card, untouched, for when you switch back.
+
+### Finding players (mDNS)
+
+Each player announces itself as `tapestry-xxxx.local` and as the service `_tapestry._tcp` on port 80, with TXT records `id` (MAC, lowercase hex), `name` (friendly name), `fw` (firmware version) and `path=/`. It also announces `_http._tcp`. `GET /api/info` returns `{"id","name","fw","host","ip","mode"}` so an app can confirm a typed-in address is a Tapestry player.
+
+### API
+
+The portal's JSON API is under `/api/v1/` and uses the same shapes as the server's: `files` (GET, POST multipart upload with `file` and `title`), `files/{id}` (PATCH title, DELETE), `files/{id}/content` (PUT multipart), `files/{id}/download`, `mappings` (GET), `mappings/{uid}` (PUT `{file_id,label}`, DELETE), `failed` (GET) and `failed/{uid}` (DELETE). Player-only extras: `status`, `player` (POST `{action: play_pause|volume_up|volume_down|volume|stop|play_file}`), `settings` (GET, PUT), `wifi/scan` and `restart`.
+
+There is no password on the portal: like the server, anyone on your home network can use it.
 
 ## Wiring
 

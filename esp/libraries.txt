@@ -1,0 +1,6 @@
+ArduinoJson
+ESP Async WebServer
+Async TCP
+Adafruit PN532
+Adafruit BusIO
+ESP8266Audio
