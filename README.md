@@ -23,6 +23,15 @@ An open source, fully local alternative to Yoto and Tonies. Tap an NFC card or f
 
 **Player** (Raspberry Pi): follow `player/SETUP.md`. You can test everything with typed card IDs before the NFC hardware arrives.
 
+## Tests
+
+From the repository root:
+
+    pip install -r requirements-dev.txt
+    pytest
+
+Player tests cover card tracking (removing a card saves its place, putting it back resumes) and the offline cache. Server tests cover the API the player calls. No hardware, mpv or running server needed.
+
 ## Status
 
 Early prototype. The wiring, player and server have not yet been run together on real hardware.
