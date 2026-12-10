@@ -3,15 +3,18 @@
 Card placed:  play the cached copy straight away, and check the server in the background.
 Card removed: save the position and stop. Stopping also releases the audio device, so the amp goes quiet.
 Card back:    carry on from the saved position.
+Buttons:      play/pause, skip, volume and shutdown act on whatever is playing (see controls.py).
 """
 import logging
 import queue
+import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
 from .library import Refresh
-from .readers import PRESENT, QUIT, REMOVED, Event
+from . import controls as c
+from .readers import BUTTON, PRESENT, QUIT, REMOVED, Event
 
 log = logging.getLogger(__name__)
 REFRESHED = "refreshed"
@@ -19,19 +22,23 @@ REWIND = 2.0  # seconds to back up when resuming, for context
 
 
 class Daemon:
-    def __init__(self, reader, library, player, positions):
+    def __init__(self, reader, library, player, positions, cfg, buttons=None):
         self.reader, self.library, self.player, self.positions = reader, library, player, positions
+        self.cfg, self.buttons = cfg, buttons
         self.events: queue.Queue = queue.Queue()
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="refresh")
         self.card: str | None = None         # card on the reader right now
         self.loaded: str | None = None       # card whose audio is loaded (playing, or stopped with its position saved)
         self.loaded_path = None
         self.paused = False                  # loaded card was removed; player is stopped
+        self.held = False                    # paused with the play/pause button; the card is still there
         self.waiting: str | None = None      # card we're downloading for, with nothing cached to play meanwhile
         self.started = 0.0
 
     def run(self) -> None:
         threading.Thread(target=self._pump, daemon=True).start()
+        if self.buttons:
+            self.buttons.start(self.events.put)
         while True:
             try:
                 event = self.events.get(timeout=0.25)
@@ -48,9 +55,13 @@ class Daemon:
                     self._on_removed()
                 elif event.kind == REFRESHED:
                     self._on_refreshed(event.uid, event.data)
+                elif event.kind == BUTTON:
+                    self._on_button(event.uid)
             except Exception:
                 log.exception("Failed handling %s", event)
         self._remember()
+        if self.buttons:
+            self.buttons.close()
         self.pool.shutdown(wait=False, cancel_futures=True)
         self.player.close()
 
@@ -92,6 +103,35 @@ class Daemon:
             self._remember()
             self.player.stop()
             self.paused = True
+
+    # ---- buttons --------------------------------------------------------
+
+    def _on_button(self, action: str) -> None:
+        log.info("Button: %s", action)
+        playing = self.loaded and not self.paused
+        if action in (c.VOLUME_UP, c.VOLUME_DOWN):
+            step = self.cfg.volume_step if action == c.VOLUME_UP else -self.cfg.volume_step
+            volume = max(0, min(self.cfg.max_volume, self.player.volume + step))
+            self.player.set_volume(volume)
+            log.info("Volume %d", volume)
+        elif action == c.PLAY_PAUSE:
+            if playing:
+                self.held = not self.held
+                self.player.pause() if self.held else self.player.resume()
+            elif self.card and not self.loaded:  # it finished with the card still on: play it again
+                path = self.library.cached(self.card)
+                if path:
+                    self._start(self.card, path)
+        elif action in (c.SKIP_BACK, c.SKIP_FORWARD) and playing:
+            self.player.skip(1 if action == c.SKIP_FORWARD else -1, self.cfg.skip_seconds)
+        elif action == c.SHUTDOWN:
+            log.info("Shutting down")
+            self._remember()
+            self._halt()
+            try:
+                subprocess.run(self.cfg.shutdown_command, check=True, timeout=30)
+            except (OSError, subprocess.SubprocessError) as e:
+                log.error("Shutdown command %s failed: %s", self.cfg.shutdown_command, e)
 
     def _tick(self) -> None:
         if self.loaded and not self.paused and time.monotonic() - self.started > 2 and self.player.is_idle():
@@ -139,14 +179,14 @@ class Daemon:
 
     def _start(self, uid: str, path) -> None:
         self.player.play(path, max(0.0, self.positions.get(uid) - REWIND))
-        self.loaded, self.loaded_path, self.paused = uid, path, False
+        self.loaded, self.loaded_path, self.paused, self.held = uid, path, False, False
         self.started = time.monotonic()
 
     def _halt(self) -> None:
         if self.loaded and not self.paused:
             self.player.stop()
         self.loaded = self.loaded_path = None
-        self.paused = False
+        self.paused = self.held = False
 
     def _remember(self) -> None:
         if self.loaded and not self.paused:

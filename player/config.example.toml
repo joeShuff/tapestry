@@ -3,3 +3,15 @@ server_url = "http://192.168.1.50:8080"   # where the Tapestry server is running
 reader = "stdin"                          # "stdin" for testing now, "pn532" once the reader is wired
 audio_device = "auto"                     # "null" = no sound; see `mpv --audio-device=help`
 volume = 70
+max_volume = 100                          # cap for the volume buttons
+buttons = false                           # true once the buttons are wired (SETUP.md, Part 2b)
+
+# Optional: move a button to another pin (BCM numbers), or set it to false to leave it out.
+# Keep this table at the end of the file: TOML puts every line after it inside the table.
+# [button_pins]
+# play_pause = 17
+# skip_back = 27
+# skip_forward = 22
+# volume_down = 23
+# volume_up = 24
+# shutdown = 26
