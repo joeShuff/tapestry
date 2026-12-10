@@ -12,6 +12,7 @@ An open source, fully local alternative to Yoto and Tonies. Tap an NFC card or f
 
     server/    FastAPI + SQLite server and web portal (see server/README.md)
     player/    Raspberry Pi player daemon and setup guide (see player/SETUP.md)
+    app/       Android and iOS app that finds players on your Wi-Fi and opens their web page (see app/README.md)
 
 ## Quick start
 

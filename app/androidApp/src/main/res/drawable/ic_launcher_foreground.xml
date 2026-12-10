@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Placeholder launcher icon: a woven "T". Swap for the final logo from the branding work. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#B4532A" android:pathData="M30,34h48v10h-48z" />
+    <path android:fillColor="#3F6B5E" android:pathData="M49,34h10v44h-10z" />
+    <path android:fillColor="#B4532A" android:pathData="M49,34h10v10h-10z" />
+    <path android:fillColor="#E0A458" android:pathData="M40,58h28v6h-28z" />
+    <path android:fillColor="#3F6B5E" android:pathData="M49,58h10v6h-10z" />
+</vector>
