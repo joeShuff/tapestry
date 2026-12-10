@@ -23,8 +23,8 @@ A two-layer PCB that the existing modules plug into. It replaces the breadboard 
 | J5 | microSD | Push-push microSD socket soldered to the carrier | Replaces the breakout; 3.3 V only. |
 | J1 | USB-C receptacle | SMD, power only | 5 V in. |
 | SW1-SW6 | Buttons | On-board tactile switches | A later board moves them into the case. |
-| J2 | Speaker | 2-pin JST-PH, wired to the amp terminal | Optional strain relief only, see [Speaker](#speaker). |
-| J3 | Power path header | 1×3, 2.54 mm, with solder jumper JP1 | For a future battery/charger module. |
+| J2 | Speaker | 2-pin JST-PH, wired to the amp terminal | Lets the speaker unplug, see [Speaker](#speaker). |
+| J3 | Power path header | 1×7, 2.54 mm, with solder jumper JP1 | For a future battery/charger module: power path, I2C for its fuel gauge, charge status. See [Battery](#battery-future-not-in-rev-a). |
 
 ## Pin map (unchanged from the firmware)
 
@@ -70,6 +70,7 @@ That uses every free general-purpose pin. GPIO 1 (SD card detect) and 21 (NFC po
 - **F1, PTC fuse**, 1812, about 2 A hold.
 - **D1, TVS diode**, SMAJ5.0A (or similar 5 V unidirectional) from VBUS to GND, after the fuse.
 - **JP1, power path jumper** (closed by default): joins USB 5 V (`VBUS_F`) to the system rail (`+5V_SYS`). J3 brings out `VBUS_F`, `+5V_SYS` and GND, so a battery/charger board can sit between them later with JP1 cut.
+- **J3 pinout (1×7, 2.54 mm):** 1 `VBUS_F`, 2 `+5V_SYS`, 3 GND, 4 `+3V3`, 5 `I2C_SDA`, 6 `I2C_SCL`, 7 `BAT_STAT`. Pins 4-6 let a battery board put a MAX17048 fuel gauge (I2C address 0x36) on the card reader's bus; the PN532 is at 0x24, so they don't clash and no GPIO is used. `BAT_STAT` is the charger's open-drain charge or power-good output: solder jumper JP4 connects it to GPIO 1 in place of the SD card-detect (JP4 open, SD detect on GPIO 1, by default). 10 kΩ pull-up to 3V3 on `BAT_STAT`.
 
 ### Rails
 
@@ -110,15 +111,17 @@ Layout rules that matter as much as the parts:
 - **I2S lines (BCLK, LRC, DIN)**: route together, over unbroken ground, as short as possible. 33 Ω series resistors (R1-R3, 0402) near the DevKit header damp ringing; they can be 0 Ω if not needed.
 - Keep the I2S lines away from the USB-C input and the speaker leads.
 
-### Amp mute (optional)
+### Amp mute (fitted by default)
 
 - Q1, a 2N7002 N-MOSFET, pulls the amp's SD pin to GND when its gate is high. Gate goes to GPIO 18 through 100 Ω, with a 100 kΩ pull-**up** to 3V3 so the amp is **muted by default**: during boot, during deep sleep, and whenever the firmware hasn't started audio. The firmware drives GPIO 18 low to unmute.
 - With Q1 off, the amp's SD pin is left at its module default (average of L+R on the Adafruit board), so nothing else changes.
-- Benefit: no pop at power-up or wake, and the amp draws almost nothing in deep sleep. Needs a few lines of firmware. Leave Q1 unfitted to keep the current behaviour.
+- Benefit: no pop at power-up or wake, and the amp draws 0.6 µA in shutdown instead of 2.75 mA idle, which matters on battery. Needs a few lines of firmware (drive GPIO 18 low before starting I2S). Q1 is fitted by default; leave it unfitted only to keep the breadboard behaviour while the firmware catches up.
 
 ### Amp gain
 
-A 3-way solder jumper JP3 on the amp's GAIN pin: open = 9 dB (current), to GND = 12 dB, to Vin = 15 dB.
+A 3-way solder jumper JP3 on the amp's GAIN pin: open = 9 dB (current), to GND = 12 dB, to GND through a 100 kΩ resistor (R4) = 15 dB. (Tying GAIN to Vin gives 6 dB, not 15 dB, so it isn't offered.)
+
+Start at 9 dB. The firmware's limiter keeps samples under -1 dBFS, so the gain only sets how close full volume gets to the amp's clipping point at 5 V. Move to 12 dB only if full volume is audibly short of clipping on the bench.
 
 ## Module footprints
 
@@ -146,7 +149,7 @@ A 3-way solder jumper JP3 on the amp's GAIN pin: open = 9 dB (current), to GND =
 - Elechouse V3 header for I2C: GND, VCC, SDA, SCL (check the silkscreen; order differs by clone). DIP switch set to I2C (1 ON, 2 OFF).
 - 4.7 kΩ I2C pull-ups to 3V3 as do-not-fit footprints (the module has its own).
 - J4 and J6 are identical footprints with the same pin order; only the I2C bus differs. Silkscreen them `NFC CARD` and `NFC FIGURE`.
-- Optional future P-MOSFET high-side switch (Q2, e.g. AO3401) on the readers' 3V3, gate on GPIO 21, so a battery build can turn both readers off in deep sleep. Bridged by default with a solder jumper.
+- Optional future P-MOSFET high-side switch (Q2, e.g. AO3401) on the readers' 3V3, gate on GPIO 21, so a battery build can turn both readers off in deep sleep. Bridged by default with a solder jumper. Fit it for battery builds: two readers left powered draw tens of mA in sleep.
 
 ### Buttons
 
@@ -156,7 +159,15 @@ A 3-way solder jumper JP3 on the amp's GAIN pin: open = 9 dB (current), to GND =
 
 ### Speaker
 
-The MAX98357A's speaker outputs are on the module's own terminal, not its 7-pin header, so the carrier can't route them. The speaker wires go to the amp terminal. J2 (2-pin JST-PH) on the carrier is optional: a short pigtail from the amp terminal to J2 lets the speaker unplug. Speaker: 4 Ω, 3 W, 40-50 mm, mounted in the case, not on the board.
+The MAX98357A's speaker outputs are on the module's own terminal, not its 7-pin header, so the carrier can't route them. The speaker wires go to the amp terminal. J2 (2-pin JST-PH) on the carrier is optional: a short pigtail from the amp terminal to J2 lets the speaker unplug.
+
+The amp is not the limit on loudness or clarity; the speaker, its box and the grille are. At 5 V the MAX98357A gives 2.5 W into 4 Ω at 1 % THD, which with the driver below is about 84 dB at 1 m (estimate). Mounted in the case, not on the board:
+
+- **Driver:** a 4 Ω full-range driver of about 50 mm. Recommended: Tectonic TEBM35C10-4 (51.8 mm across, 42.9 mm cut-out, 24.9 mm deep, 83 dB at 2.83 V / 1 m, Fs 145 Hz, Xmax 2.5 mm, 10 W). It fits the wedge's sloped face with the buttons above it. A generic 40 mm "4 Ω 3 W" speaker works for bring-up but is usually less sensitive and peakier.
+- **Sealed back box:** about 0.3-0.45 L, printed, closed behind the driver, loosely filled with polyester wadding, cable hole sealed. Without it the case leaks through the card slot and ports, which thins the sound and rattles the boards.
+- **Gasket and grille:** foam gasket between the driver frame and the front wall. Grille with at least 35 % open area over the cone, 2-3 mm holes, the wall thinned to 1.2-1.6 mm there. Narrow slots in a 2.4 mm wall sound muffled.
+- **Mono:** one driver. Stereo isn't worth it in an 88 mm-wide case.
+- **Firmware:** a 150 Hz high-pass, a compressor and a -1 dBFS limiter before I2S. They protect the small driver and make speech louder without clipping.
 
 ## NFC placement
 
@@ -191,12 +202,33 @@ This is a starting point for placement, not a layout.
 
 ## Battery (future, not in rev A)
 
-Rev A is USB-powered only. The board is ready for a battery without a respin:
+Rev A is USB-powered only. The board is ready for a battery without a respin.
 
-- Cut JP1 and connect a charger/boost module (single-cell Li-ion, **load sharing**, at least 1.5 A at 5 V out) to J3: `VBUS_F` in, `+5V_SYS` out.
-- Q1 (amp mute) and Q2 (NFC power switch) let deep sleep actually save power.
-- A 2000 mAh cell gives roughly 4 hours of playback (see `HARDWARE.md`).
-- A rev B could put the charger on the board (e.g. a power-path charger plus boost), which is a larger design change. Decided: rev A is USB only and battery-ready.
+**Cell.** A single-cell (1S) Li-ion pack. Recommended: 1S2P 18650 (about 6000 mAh, 21.6 Wh, about 37 × 65 × 19 mm), ready-made with a protection board, a 10 kΩ NTC and a keyed JST-PH lead. A 1S1P pack (about 3000 mAh) is the smaller option. The pack lies across the case under the carrier, so the case standoffs rise from 5 mm to about 23 mm.
+
+**Step 1: rev A plus an add-on module on J3.**
+
+- Cut JP1 and connect a charger/boost module to J3: `VBUS_F` in, `+5V_SYS` out.
+- The module must share load (powers the player while charging, with no dropout on plug or unplug), give at least 1.5 A continuous and 2 A peak at 5 V, charge at about 1 A, and use the pack's NTC. Adafruit PowerBoost 1000C is one example (1 A rated, about 2.5 A peak limit): use it with the amp's peak level capped on battery. Avoid TP4056-plus-boost boards (no real load sharing) and IP5306 boards (they switch off at light load).
+- Put a MAX17048 fuel gauge on the module, on J3's I2C pins, and the charger's status on `BAT_STAT` (JP4 to GPIO 1).
+- Fit Q1 (amp mute) and Q2 (NFC power switch) so deep sleep actually saves power.
+- Limitation: the DevKit's power LED, USB-serial chip and regulator draw several mA even in deep sleep, so standby lasts weeks, not months. Fine for testing.
+
+**Step 2: rev B, charger on the board** (a larger design change, not in rev A):
+
+```
+USB-C ─ F1/TVS ─ BQ24074 power-path charger (1.5 A in, 4.4 V out on USB, NTC) ─┬─ VSYS 3.0-4.4 V
+                       │                                                       ├─ TPS61022 boost ─ 5 V ─ amp (enabled with audio)
+                 1S Li-ion pack                                                ├─ 3.3 V buck-boost (e.g. TPS63802) ─ ESP32-S3, PN532 ×2, microSD
+                                                                               └─ MAX17048 fuel gauge (I2C 0x36)
+```
+
+- Solder down an ESP32-S3-WROOM-1 N16R8 module instead of the DevKit, with a USB-C data port for flashing, so standby current drops to tens of µA.
+- Run the amp from the 5 V boost, not straight from the cell: from the cell it gives about 1.4 W at 3.7 V and gets quieter as the battery drains. If more volume is wanted, TI's TAS2563 (6.1 W into 4 Ω from 3.6 V, built-in boost, I2C setup) is the upgrade path, but its stock was thin at the time of writing.
+
+**Runtime (estimates, to be measured).** Typical playback with Wi-Fi on and the readers polled in short bursts: about 8 h on one 3000 mAh cell with rev A plus a module, about 22 h on a 2P pack with rev B. Loud playback: about 5.5 h and 13 h. Polling both readers continuously adds about 0.66 W and roughly halves runtime, so a battery build should raise `NFC_POLL_GAP_MS` to 300-500 ms and power the readers down when idle.
+
+**Safety.** Pack protection board, NTC on the charger, about 1 A charge current, keyed connector plus a polyfuse at the battery input, the pack held in a printed cradle behind screws (toy rules expect a tool to open the battery compartment), and a firmware cut-off at about 3.3 V under load. Buy cells or packs from a reputable seller.
 
 ## KiCad notes
 
@@ -231,3 +263,4 @@ Still open:
 1. **microSD pins on the breadboard.** The carrier fixes CS 4, SCK 6, MOSI 5, MISO 7 either way, but this confirms whether the sketch's current SD settings have been tested.
 2. **DevKit header row spacing**, centre to centre, measured on the actual board. The amp's and PN532's header orders also need checking.
 3. **Firmware for the second reader.** The sketch reads one PN532 today. Reading both on `Wire` and `Wire1`, and deciding what happens when a card and a figure are both present, is firmware work outside this spec.
+4. **Speaker driver.** The TEBM35C10-4 is the recommendation on paper. Compare it with a generic 40 mm speaker in a printed sealed test box before the case's speaker opening is fixed.
