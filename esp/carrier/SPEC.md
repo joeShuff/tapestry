@@ -1,8 +1,8 @@
-# Tapestry carrier board: spec (rev A, draft)
+# Tapestry carrier board: spec (rev A)
 
 A two-layer PCB that the existing modules plug into. It replaces the breadboard and jumper wires, adds proper power input and decoupling (aimed at the audio crackle), and gives the buttons, speaker and NFC reader fixed connectors. It is not a fully integrated board: the ESP32-S3 dev board and the MAX98357A amp stay as plug-in modules, so either can be swapped.
 
-> Status: draft for review. Remaining questions are listed under [Decisions and open questions](#decisions-and-open-questions). Dimensions of third-party modules must be measured on the actual boards before layout, because clones differ.
+> Status: ready for schematic and layout. Remaining questions are listed under [Decisions and open questions](#decisions-and-open-questions). Dimensions of third-party modules must be measured on the actual boards before layout, because clones differ.
 
 ## Goals
 
@@ -16,7 +16,7 @@ A two-layer PCB that the existing modules plug into. It replaces the breadboard 
 
 | Ref | Part | How it attaches | Notes |
 |---|---|---|---|
-| U1 | ESP32-S3-DevKitC-1 N16R8 (or clone) | 2 × 1×22 female headers, 2.54 mm | See [DevKit footprint](#u1-esp32-s3-devkitc-1). |
+| U1 | ESP32-S3-DevKitC-1 N16R8 clone (the one in use is sold as "AYWHP ESP32 DevC-1-N16R8 S3", dual USB-C) | 2 × 1×22 female headers, 2.54 mm | See [DevKit footprint](#u1-esp32-s3-devkitc-1). |
 | U2 | MAX98357A breakout (Adafruit 3006 or clone) | 1×7 female header, 2.54 mm | Speaker wires to the amp's own terminal. |
 | J4 | PN532 NFC module V3, card slot reader | 4-pin JST-PH lead | Reader mounts beside the card slot. See [NFC placement](#nfc-placement). |
 | J6 | PN532 NFC module V3, figure reader | 4-pin JST-PH lead, on its own I2C bus | Reader mounts under the figure spot. Can be left unfitted until the firmware supports it. |
@@ -28,7 +28,7 @@ A two-layer PCB that the existing modules plug into. It replaces the breadboard 
 
 ## Pin map (unchanged from the firmware)
 
-The carrier hard-wires the pins the firmware already uses, so no firmware changes are needed. The microSD uses the set that the sketch uses now (CS 4, SCK 6, MOSI 5, MISO 7); those are four adjacent pins on the DevKit's J1 header, which makes routing short.
+The carrier hard-wires the pins the firmware already uses, so no firmware changes are needed. The microSD uses CS 4, SCK 6, MOSI 5, MISO 7. Those are the pins the sketch uses, and they're confirmed as the ones wired and working on the breadboard. They're four adjacent pins on the DevKit's J1 header, which makes routing short.
 
 | Function | GPIO | DevKit header pin | Carrier net |
 |---|---|---|---|
@@ -125,7 +125,10 @@ A 3-way solder jumper JP3 on the amp's GAIN pin: open = 9 dB (current), to GND =
 ### U1: ESP32-S3-DevKitC-1
 
 - Two `PinSocket_1x22_P2.54mm_Vertical` footprints.
-- **Row spacing must be measured on the actual board.** Espressif's drawing is the reference for the genuine board; some N16R8 clones use a different spacing. Make the footprint a custom KiCad footprint with both rows in one part so they can't drift apart.
+- **Row spacing.** Espressif's drawing for the genuine DevKitC-1 v1.1 gives a 25.4 mm wide board, with the rows 1.27 mm in from each long edge, so **22.86 mm (0.9 in) centre to centre**. There is no published drawing for the AYWHP clone. Clones with two USB-C ports are often wider, and at least one user reports **25.4 mm (1.0 in)** on a board sold as a DevKitC-1. So the footprint covers both:
+  - Make a custom KiCad footprint with the J1-side row fixed and **two parallel rows of holes on the J3 side**, at 22.86 mm and 25.4 mm. Wire each pair of holes together. Solder the 1×22 socket into whichever row fits the board.
+  - Before ordering, put the DevKit on a breadboard or measure with calipers to confirm which row it is, and that the clone's pin order matches the table above. The silkscreen on most clones follows Espressif's order.
+  - If it's 22.86 mm, the extra row is harmless. If the board is wider than 28 mm, check that nothing tall sits beside the J3 row.
 - **USB ports at a board edge** so the DevKit can still be flashed in the case.
 - **Antenna end:** the ESP32-S3 module's PCB antenna is at the end opposite the USB ports. Either let it overhang the carrier, or keep a copper keep-out (both layers, no pour, no traces) under the antenna and 5 mm beyond it. Nothing tall or metal within 15 mm of it.
 - The BOOT and RST buttons stay on the DevKit and stay reachable.
@@ -138,7 +141,7 @@ A 3-way solder jumper JP3 on the amp's GAIN pin: open = 9 dB (current), to GND =
 ### J5: microSD socket
 
 - Push-push microSD socket (Hirose DM3 or a JLCPCB basic/extended part with a KiCad footprint), at a board edge so the card can be swapped without opening the case.
-- 3.3 V only, no level shifter needed. 10 kΩ pull-ups on CS, MOSI, MISO, and DAT1/DAT2 (unused in SPI mode).
+- 3.3 V only, no level shifter needed. The breadboard's SD breakout is on 5 V, which is right for that kind of module: it has its own 3.3 V regulator and a level shifter. The carrier's socket has neither, so it goes on the 3.3 V rail, never 5 V. 10 kΩ pull-ups on CS, MOSI, MISO, and DAT1/DAT2 (unused in SPI mode).
 - Card-detect switch to GPIO 1 with a 10 kΩ pull-up (optional; firmware ignores it today).
 
 ### J4 and J6: PN532 readers
@@ -224,10 +227,9 @@ Rev A is USB-powered only. The board is ready for a battery without a respin:
 
 ## Decisions and open questions
 
-Decided for rev A: board about 90 × 60 mm with the case designed around it; two PN532 readers on cables (card slot and figure spot); buttons on the carrier; USB power only, battery-ready.
+Decided for rev A: board about 90 × 60 mm with the case designed around it; two PN532 readers on cables (card slot and figure spot); buttons on the carrier; USB power only, battery-ready; microSD on CS 4, SCK 6, MOSI 5, MISO 7 (confirmed on the breadboard).
 
 Still open:
 
-1. **microSD pins on the breadboard.** The carrier fixes CS 4, SCK 6, MOSI 5, MISO 7 either way, but this confirms whether the sketch's current SD settings have been tested.
-2. **DevKit header row spacing**, centre to centre, measured on the actual board. The amp's and PN532's header orders also need checking.
-3. **Firmware for the second reader.** The sketch reads one PN532 today. Reading both on `Wire` and `Wire1`, and deciding what happens when a card and a figure are both present, is firmware work outside this spec.
+1. **DevKit header row spacing.** The footprint takes either 22.86 mm or 25.4 mm (see [U1](#u1-esp32-s3-devkitc-1)), so this doesn't block layout. A quick measurement before ordering confirms it. The amp's and PN532's header orders also need checking against the actual boards.
+2. **Firmware for the second reader.** The sketch reads one PN532 today. Reading both on `Wire` and `Wire1`, and deciding what happens when a card and a figure are both present, is firmware work outside this spec.
