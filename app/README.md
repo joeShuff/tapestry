@@ -9,7 +9,7 @@ Built with Kotlin Multiplatform and Compose Multiplatform.
 - **Finds players automatically** with mDNS / DNS-SD (Bonjour). Android uses `NsdManager`, iOS uses Network framework's `NWBrowser`.
 - **Add by address** for networks where discovery doesn't work (some mesh routers and guest networks block mDNS). Accepts `192.168.1.20`, `192.168.1.20:8080`, `tapestry-ab12.local`, or a full `http://` URL. Saved on the phone.
 - **Opens the player's web page** in an in-app web view, with reload and back navigation. File uploads (`<input type="file">`) open the system picker on both platforms.
-- **New player setup**: a player that can't join Wi-Fi starts its own `Tapestry-XXXX` network with a setup page at `http://192.168.4.1/`. The app explains this and has an "Open setup page" button.
+- **New player setup**: a fresh player starts its own open `Tapestry-XXXX` network with a setup page at `http://192.168.4.1/`. A player that already has Wi-Fi saved only opens it again when you hold Play/Pause for 5 seconds, and then keeps it open for 10 minutes. The app explains this and has an "Open setup page" button.
 
 ## Discovery contract (agreed with the firmware)
 

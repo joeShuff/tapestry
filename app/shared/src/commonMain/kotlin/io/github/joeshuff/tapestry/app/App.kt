@@ -207,7 +207,9 @@ private fun SetupHelp(onOpenSetup: () -> Unit) {
         Text("Setting up a new player?", style = MaterialTheme.typography.titleSmall)
         Spacer(Modifier.size(4.dp))
         Text(
-            "A player that isn't on your Wi-Fi yet makes its own network called \"Tapestry-XXXX\". " +
+            "A new player makes its own Wi-Fi network called \"Tapestry-XXXX\". " +
+                "To set up a player again (for example, after changing your Wi-Fi), hold its Play/Pause button " +
+                "for 5 seconds; the network stays open for 10 minutes. " +
                 "Join it in your phone's Wi-Fi settings, then open the setup page.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
