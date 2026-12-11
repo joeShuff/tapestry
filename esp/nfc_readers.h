@@ -44,7 +44,7 @@ uint32_t nextPlacedSeq = 1;
 int nextReader = 0;
 uint32_t lastPollAt = 0;
 
-constexpr uint8_t PN532_I2C_ADDRESS = 0x24;
+constexpr uint8_t PN532_I2C_ADDR_7BIT = 0x24;
 
 // Switches the reader's RF field off. The next InListPassiveTarget turns it
 // back on by itself.
@@ -57,7 +57,7 @@ void rfFieldOff(NfcReader& r) {
   // so it can't be mistaken for the next command's ACK.
   uint32_t start = millis();
   do {
-    r.wire->requestFrom(PN532_I2C_ADDRESS, (uint8_t)16);
+    r.wire->requestFrom(PN532_I2C_ADDR_7BIT, (uint8_t)16);
     int status = r.wire->available() ? r.wire->read() : 0;
     while (r.wire->available()) r.wire->read();
     if (status & 1) return;
