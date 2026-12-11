@@ -15,7 +15,7 @@ Every published build gets a date version, in UTC:
 - `2026.12.10` for the first build of the day
 - `2026.12.10_1`, `2026.12.10_2`, ... for later builds that day
 
-Edge and latest builds share the counter, so a version names exactly one build. `.github/scripts/next-version.sh` reads the existing tags to pick the next one, and CI tags the commit with it before building. To compare two versions, compare the date, then the number after `_` (no suffix is 0).
+Edge and latest builds share the counter, so a version names exactly one build. `.github/scripts/next-version.sh` reads the existing tags to pick the next one, and CI tags the commit with it before building. If a build on the other branch took that version a moment earlier, the tag push is rejected and CI takes the next one. To compare two versions, compare the date, then the number after `_` (no suffix is 0).
 
 The Android `versionCode` is `yyyyMMdd * 100 + rev` (so `2026.12.10_1` is `2026121001`), which always increases.
 

@@ -18,8 +18,10 @@ on:
   workflow_dispatch:
 
 concurrency:
-  # Published builds run one at a time so two never take the same version.
-  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || 'publish' }}
+  # One group per PR or branch. A shared group would let a develop push cancel
+  # a waiting main release (GitHub keeps only one pending run per group).
+  # Two branches can't take the same version: see "Reserve the version" below.
+  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || format('build-{0}', github.ref) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -27,8 +29,7 @@ permissions:
 
 env:
   FQBN: esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi,PartitionScheme=app3M_fat9M_16MB
-  # Pinned: core 4.x (ESP-IDF 6) drops the mbedtls/sha256.h API the sketch uses.
-  # Leave empty for the newest esp32 core.
+  # Pinned: core 4.x (ESP-IDF 6) drops APIs the sketch uses. Empty = newest.
   ESP32_CORE_VERSION: "3.3.10"
   FW_ASSET: tapestry-esp32s3
 
@@ -50,7 +51,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Work out channel and version
+      - name: Work out channel and reserve the version
         id: v
         run: |
           case "$GITHUB_REF" in
@@ -60,8 +61,21 @@ jobs:
           esac
           if [[ "$channel" != none && "$GITHUB_EVENT_NAME" != pull_request ]]; then
             publish=true
-            version=$(.github/scripts/next-version.sh)
-            code=$(.github/scripts/next-version.sh --code)
+            # Pushing a tag that already exists is rejected, so if a run on the
+            # other branch took this version first we fetch and take the next.
+            version=""
+            for attempt in 1 2 3 4 5; do
+              git fetch --quiet --tags --force origin
+              v=$(.github/scripts/next-version.sh)
+              code=$(.github/scripts/next-version.sh --code)
+              if git tag "$v" "$GITHUB_SHA" && git push --quiet origin "refs/tags/$v"; then
+                version=$v
+                break
+              fi
+              git tag -d "$v" > /dev/null 2>&1 || true
+              sleep $((attempt * 3))
+            done
+            [[ -n "$version" ]] || { echo "::error::Could not reserve a version tag"; exit 1; }
           else
             publish=false
             version="dev-${GITHUB_SHA::7}"
@@ -74,12 +88,6 @@ jobs:
             echo "version=$version"
             echo "code=$code"
           } >> "$GITHUB_OUTPUT"
-
-      - name: Reserve the version with a tag
-        if: steps.v.outputs.publish == 'true'
-        run: |
-          git tag "${{ steps.v.outputs.version }}" "$GITHUB_SHA"
-          git push origin "refs/tags/${{ steps.v.outputs.version }}"
 
       - name: See which parts exist
         id: parts
@@ -111,6 +119,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
+
+      - name: Host tests
+        run: |
+          if [[ -f esp/tests/run.sh ]]; then bash esp/tests/run.sh; else echo "No esp/tests/run.sh"; fi
 
       - uses: arduino/setup-arduino-cli@v2
 
@@ -200,7 +212,8 @@ jobs:
 
       - name: Write manifest
         env:
-          FIRMWARE_SIGNING_KEY: ${{ secrets.FIRMWARE_SIGNING_KEY }}
+          # Only published builds are signed, so a signature means "released".
+          FIRMWARE_SIGNING_KEY: ${{ needs.version.outputs.publish == 'true' && secrets.FIRMWARE_SIGNING_KEY || '' }}
         run: |
           base="https://github.com/${GITHUB_REPOSITORY}/releases/download"
           case "$CHANNEL" in
@@ -241,15 +254,21 @@ jobs:
           python-version: "3.12"
 
       - name: Test
-        working-directory: server
         run: |
-          pip install -r requirements.txt
-          if [[ -f requirements-dev.txt ]]; then pip install -r requirements-dev.txt; fi
-          if [[ -d tests ]]; then
-            pip install pytest httpx
+          if [[ -f pytest.ini ]]; then
+            # Root pytest.ini lists the player and server tests; it only
+            # applies when pytest starts from the repository root.
+            pip install -r requirements-dev.txt
             pytest -q
           else
-            python -c "from app.main import create_app; create_app()"
+            cd server
+            pip install -r requirements.txt
+            if [[ -d tests ]]; then
+              pip install pytest httpx
+              pytest -q
+            else
+              python -c "from app.main import create_app; create_app()"
+            fi
           fi
 
       - name: Image name

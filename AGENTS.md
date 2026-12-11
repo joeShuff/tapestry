@@ -20,6 +20,6 @@ Versions are dates: `yyyy.MM.dd`, then `yyyy.MM.dd_1`, `yyyy.MM.dd_2` for later 
 
 ## Conventions the build relies on
 
-- Firmware: an Arduino sketch in `esp/` built with arduino-cli for `esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi,PartitionScheme=app3M_fat9M_16MB`. List every library in `esp/libraries.txt`. CI defines `TAPESTRY_FW_VERSION` (and `TAPESTRY_VERSION`) as a string; code must fall back to `"dev"` when it is not defined. `esp/tools/prebuild.sh`, if present, runs before compiling.
-- Server: `server/Dockerfile`; tests in `server/tests/` run with pytest.
+- Firmware: an Arduino sketch in `esp/` built with arduino-cli for `esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi,PartitionScheme=app3M_fat9M_16MB`. List every library in `esp/libraries.txt`. CI defines `TAPESTRY_FW_VERSION` (and `TAPESTRY_VERSION`) as a string; code must fall back to `"dev"` when it is not defined. `esp/tests/run.sh` (host tests, g++ only) and `esp/tools/prebuild.sh`, if present, run before compiling.
+- Server: `server/Dockerfile`; tests in `server/tests/` run with pytest (from the repository root when a root `pytest.ini` exists, which also runs `player/tests`).
 - App: Gradle project in `app/`, APK from `:androidApp`. CI passes `-PappVersionName` and `-PappVersionCode`.
