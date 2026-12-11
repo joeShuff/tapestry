@@ -34,7 +34,10 @@ extra=[["2","PinSocket 1x22 2.54 mm female header (for U1)","Sullins PPTC221LFBN
        ["2","JST-PH 4 pin cable, 100-150 mm (reader leads)","pre-crimped PH 2.0 mm"]]
 with open(f'{fab}/tapestry-carrier-BOM-extras.csv','w',newline='') as f:
     w=csv.writer(f); w.writerow(["Qty","Item","Suggested part"]); w.writerows(extra)
-JLC_OFFSET={'J1':(1.8,0.0)}
+JLC_OFFSET={'J1':(0.9,0.0)}
+# JLCPCB's SOT-23 / SOT-223 models are 180 deg from KiCad's (seen in their preview)
+JLC_ROT={'Package_TO_SOT_SMD:SOT-23':180,'Package_TO_SOT_SMD:SOT-223-3_TabPin2':180}
+FPOF={p['ref']:p['fp'] for p in design.PARTS}
 # CPL in PCBWay/JLC format, SMD only, fitted only
 dnp={p['ref'] for p in design.PARTS if p['dnp']}
 with open(f'{fab}/pos-raw.csv') as f, open(f'{fab}/tapestry-carrier-CPL.csv','w',newline='') as g:
@@ -43,10 +46,10 @@ with open(f'{fab}/pos-raw.csv') as f, open(f'{fab}/tapestry-carrier-CPL.csv','w'
         if row['Ref'] in dnp: continue
         # Same coordinate frame as the Gerbers (KiCad absolute, Y up), so JLCPCB/PCBWay overlay them directly.
         x=float(row['PosX']); y=float(row['PosY'])
-        # JLCPCB's model for C3151650 (USB4125-GF-A) has its origin about 1.8 mm further
+        # JLCPCB's model for C3151650 (USB4125-GF-A) has its origin about 0.9 mm further
         # towards the mating face than KiCad's footprint origin (seen in JLCPCB's 3D preview:
         # model shifted towards the board edge). J1 faces -X, so move the centroid +X.
         x+=JLC_OFFSET.get(row['Ref'],(0,0))[0]; y+=JLC_OFFSET.get(row['Ref'],(0,0))[1]
-        w.writerow([row['Ref'],f"{x:.3f}mm",f"{y:.3f}mm","Top",f"{float(row['Rot'])%360:.0f}"])
+        w.writerow([row['Ref'],f"{x:.3f}mm",f"{y:.3f}mm","Top",f"{(float(row['Rot'])+JLC_ROT.get(FPOF[row['Ref']],0))%360:.0f}"])
 os.remove(f'{fab}/pos-raw.csv')
 print(len(rows),'BOM lines')
