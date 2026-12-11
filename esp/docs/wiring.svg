@@ -1,16 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="640" viewBox="0 0 1000 640" font-family="Helvetica, Arial, sans-serif" font-size="14">
-<rect width="1000" height="640" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="860" viewBox="0 0 1000 860" font-family="Helvetica, Arial, sans-serif" font-size="14">
+<rect width="1000" height="860" fill="#ffffff"/>
 <text x="500" y="36" text-anchor="middle" font-size="20" font-weight="bold">Tapestry player wiring (ESP32-S3)</text>
 <rect x="40" y="80" width="180" height="230" rx="8" fill="#e8f1fb" stroke="#333" stroke-width="2"/>
-<text x="130.0" y="104" text-anchor="middle" font-weight="bold">PN532 NFC module</text>
+<text x="130.0" y="104" text-anchor="middle" font-weight="bold">PN532 · card slot</text>
 <text x="130.0" y="280" text-anchor="middle" font-size="12" fill="#555">DIP switch: I2C</text>
 <text x="130.0" y="296" text-anchor="middle" font-size="12" fill="#555">(1 ON, 2 OFF)</text>
 <rect x="40" y="340" width="180" height="270" rx="8" fill="#f4ecfb" stroke="#333" stroke-width="2"/>
 <text x="130.0" y="364" text-anchor="middle" font-weight="bold">microSD module (SPI)</text>
-<rect x="390" y="70" width="220" height="550" rx="8" fill="#e9f6e9" stroke="#333" stroke-width="2"/>
+<rect x="390" y="70" width="220" height="770" rx="8" fill="#e9f6e9" stroke="#333" stroke-width="2"/>
 <text x="500.0" y="94" text-anchor="middle" font-weight="bold">ESP32-S3-DevKitC-1</text>
-<text x="500.0" y="590" text-anchor="middle" font-size="12" fill="#555">N16R8</text>
-<text x="500.0" y="606" text-anchor="middle" font-size="12" fill="#555">(GPIO · function)</text>
+<text x="500.0" y="810" text-anchor="middle" font-size="12" fill="#555">N16R8</text>
+<text x="500.0" y="826" text-anchor="middle" font-size="12" fill="#555">(GPIO · function)</text>
 <rect x="780" y="80" width="180" height="280" rx="8" fill="#fbefe6" stroke="#333" stroke-width="2"/>
 <text x="870.0" y="104" text-anchor="middle" font-weight="bold">MAX98357A amp</text>
 <text x="870.0" y="330" text-anchor="middle" font-size="12" fill="#555">GAIN, SD: leave</text>
@@ -78,4 +78,23 @@
 <text x="780" y="564" text-anchor="middle" font-weight="bold">5 V 2 A USB supply</text>
 <text x="780" y="582" text-anchor="middle" font-size="12" fill="#555">into either USB-C port</text>
 <polyline points="680,568 610,568" fill="none" stroke="#d11f1f" stroke-width="4"/>
+<rect x="40" y="640" width="180" height="200" rx="8" fill="#e8f1fb" stroke="#333" stroke-width="2"/>
+<text x="130.0" y="664" text-anchor="middle" font-weight="bold">PN532 · figure dock</text>
+<text x="130.0" y="812" text-anchor="middle" font-size="12" fill="#555">DIP switch: I2C (1 ON, 2 OFF)</text>
+<text x="130.0" y="828" text-anchor="middle" font-size="12" fill="#555">second I2C bus (Wire1)</text>
+<line x1="220" y1="690" x2="390" y2="690" stroke="#e67e00" stroke-width="4"/>
+<circle cx="220" cy="690" r="5" fill="#e67e00"/><circle cx="390" cy="690" r="5" fill="#e67e00"/>
+<text x="208" y="695" text-anchor="end">VCC</text><text x="402" y="695">3V3</text>
+<line x1="220" y1="720" x2="390" y2="720" stroke="#1f6fd1" stroke-width="4"/>
+<circle cx="220" cy="720" r="5" fill="#1f6fd1"/><circle cx="390" cy="720" r="5" fill="#1f6fd1"/>
+<text x="208" y="725" text-anchor="end">SDA</text><text x="402" y="725">GPIO14 · SDA2</text>
+<line x1="220" y1="750" x2="390" y2="750" stroke="#c9a000" stroke-width="4"/>
+<circle cx="220" cy="750" r="5" fill="#c9a000"/><circle cx="390" cy="750" r="5" fill="#c9a000"/>
+<text x="208" y="755" text-anchor="end">SCL</text><text x="402" y="755">GPIO47 · SCL2</text>
+<line x1="220" y1="780" x2="390" y2="780" stroke="#222" stroke-width="4"/>
+<circle cx="220" cy="780" r="5" fill="#222"/><circle cx="390" cy="780" r="5" fill="#222"/>
+<text x="208" y="785" text-anchor="end">GND</text><text x="402" y="785">GND</text>
+<text x="640" y="700" font-size="12" fill="#555">Keep the two PN532 antennas at least 50 mm apart</text>
+<text x="640" y="716" font-size="12" fill="#555">and not facing each other. The firmware polls them</text>
+<text x="640" y="732" font-size="12" fill="#555">in turn, never both at once.</text>
 </svg>
