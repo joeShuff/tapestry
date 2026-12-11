@@ -5,6 +5,7 @@
 #include "Wire.h"
 
 #define PN532_MIFARE_ISO14443A 0
+#define PN532_I2C_ADDRESS (0x48 >> 1)
 
 inline std::map<TwoWire*, std::string> tagOn;   // raw UID bytes per bus, "" = no tag
 
