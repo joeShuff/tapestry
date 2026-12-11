@@ -4,10 +4,10 @@ import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
+import androidx.annotation.RequiresApi
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
 import kotlin.coroutines.resume
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -20,8 +20,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** Finds players with Android's [NsdManager]. */
 class NsdPlayerDiscovery(context: Context) : PlayerDiscovery {
-    private val nsd = context.applicationContext.getSystemService(NsdManager::class.java)
-    private val executor = Executors.newSingleThreadExecutor()
+    private val appContext = context.applicationContext
+    private val nsd = appContext.getSystemService(NsdManager::class.java)
 
     override fun discover(): Flow<DiscoveryState> = callbackFlow {
         val found = ConcurrentHashMap<String, Player>()
@@ -70,6 +70,7 @@ class NsdPlayerDiscovery(context: Context) : PlayerDiscovery {
     private suspend fun resolve(info: NsdServiceInfo): Player? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) resolveWithCallback(info) else resolveLegacy(info)
 
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     private suspend fun resolveWithCallback(info: NsdServiceInfo): Player? = suspendCancellableCoroutine { cont ->
         val callback = object : NsdManager.ServiceInfoCallback {
             override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) {
@@ -85,7 +86,7 @@ class NsdPlayerDiscovery(context: Context) : PlayerDiscovery {
             override fun onServiceLost() = Unit
             override fun onServiceInfoCallbackUnregistered() = Unit
         }
-        nsd.registerServiceInfoCallback(info, executor, callback)
+        nsd.registerServiceInfoCallback(info, appContext.mainExecutor, callback)
         cont.invokeOnCancellation { runCatching { nsd.unregisterServiceInfoCallback(callback) } }
     }
 

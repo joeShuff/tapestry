@@ -12,6 +12,8 @@ kotlin {
         namespace = "io.github.joeshuff.tapestry.app.shared"
         compileSdk = libs.versions.android.compileSdk.get().toInt()
         minSdk = libs.versions.android.minSdk.get().toInt()
+        // Runs commonTest on the JVM: ./gradlew :shared:testAndroidHostTest
+        withHostTestBuilder {}
         compilerOptions.configure {
             jvmTarget.set(JvmTarget.JVM_17)
         }
