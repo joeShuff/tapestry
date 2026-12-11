@@ -6,7 +6,12 @@ plugins {
 
 android {
     namespace = "io.github.joeshuff.tapestry.app"
-    compileSdk = libs.versions.android.compileSdk.get().toInt()
+    // Compose 1.13 needs API 37.1 or later to compile against.
+    compileSdk {
+        version = release(libs.versions.android.compileSdk.get().toInt()) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "io.github.joeshuff.tapestry.app"
