@@ -54,4 +54,4 @@ Settings near the top of the sketch: `START_VOLUME`, `MAX_VOLUME`, `VOLUME_STEP`
 
 ## Host test
 
-`tests/nfc_arbitration_test.cpp` checks the two-reader rules on a computer, with fake readers: `g++ -std=gnu++17 -Itests/shim tests/nfc_arbitration_test.cpp -o /tmp/nfc_test && /tmp/nfc_test` from this folder.
+`tests/nfc_arbitration_test.cpp` checks the two-reader rules on a computer, with fake readers. `bash esp/tests/run.sh` builds and runs it for both `FALLBACK_TO_OTHER_TAG` settings; CI runs the same script.
