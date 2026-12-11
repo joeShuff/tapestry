@@ -4,3 +4,5 @@ server/data/
 *.pyc
 
 .idea/
+__pycache__/
+.pytest_cache/

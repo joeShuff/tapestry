@@ -11,7 +11,7 @@ An open source, fully local alternative to Yoto and Tonies. Tap an NFC card or f
 ## Layout
 
     server/    FastAPI + SQLite server and web portal (see server/README.md)
-    esp/       ESP32-S3 player firmware (Arduino sketch)
+    esp/       ESP32-S3 player firmware and hardware guide (see esp/HARDWARE.md)
     app/       Android and iOS app that finds players on your Wi-Fi and opens their web page (see app/README.md)
 
 ## Quick start
@@ -22,11 +22,20 @@ An open source, fully local alternative to Yoto and Tonies. Tap an NFC card or f
     pip install -r requirements.txt
     python server.py        # portal at http://<host>:8080
 
-**Player** (ESP32-S3): flash the firmware from `esp/`, or the `tapestry-esp32s3` build attached to each release.
+**Player** (ESP32-S3): flash the firmware from `esp/`, or the `tapestry-esp32s3` build attached to each release. Parts, pin map, wiring diagram and power plan are in `esp/HARDWARE.md`; the sketch is `esp/tapestry_tests.ino`.
 
 ## Builds and releases
 
 All work branches from and merges into `develop`, which publishes **edge** builds. Merging `develop` into `main` publishes a **latest** release. Versions are dates (`2026.12.10`, then `2026.12.10_1`, ...). See `docs/RELEASES.md`.
+
+## Tests
+
+From the repository root:
+
+    pip install -r requirements-dev.txt
+    pytest
+
+Server tests cover the API the player calls. No hardware or running server needed.
 
 ## Status
 
