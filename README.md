@@ -12,6 +12,7 @@ An open source, fully local alternative to Yoto and Tonies. Tap an NFC card or f
 
     server/    FastAPI + SQLite server and web portal (see server/README.md)
     player/    Raspberry Pi player daemon and setup guide (see player/SETUP.md)
+    esp/       ESP32-S3 player firmware and hardware guide (see esp/HARDWARE.md)
 
 ## Quick start
 
@@ -22,6 +23,8 @@ An open source, fully local alternative to Yoto and Tonies. Tap an NFC card or f
     python server.py        # portal at http://<host>:8080
 
 **Player** (Raspberry Pi): follow `player/SETUP.md`. You can test everything with typed card IDs before the NFC hardware arrives.
+
+**Player** (ESP32-S3): parts, pin map, wiring diagram and power plan are in `esp/HARDWARE.md`; the sketch is `esp/tapestry_tests.ino`.
 
 ## Builds and releases
 

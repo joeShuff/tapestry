@@ -4,3 +4,5 @@ server/data/
 *.pyc
 
 .idea/
+
+esp/secrets.h
