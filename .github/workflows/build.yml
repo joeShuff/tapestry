@@ -256,8 +256,8 @@ jobs:
       - name: Test
         run: |
           if [[ -f pytest.ini ]]; then
-            # Root pytest.ini lists the player and server tests; it only
-            # applies when pytest starts from the repository root.
+            # A root pytest.ini only applies when pytest starts from the
+            # repository root.
             pip install -r requirements-dev.txt
             pytest -q
           else
