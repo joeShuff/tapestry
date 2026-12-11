@@ -39,10 +39,24 @@ def header(data: bytes) -> str:
     )
 
 
+def embedded_page() -> bytes:
+    """The page as portal_assets.h holds it, unzipped ("" if missing)."""
+    if not OUT.exists():
+        return b""
+    hex_bytes = re.findall(r"0x([0-9a-f]{2})", OUT.read_text().split("PROGMEM", 1)[-1])
+    try:
+        return gzip.decompress(bytes(int(h, 16) for h in hex_bytes))
+    except OSError:
+        return b""
+
+
 def main() -> None:
-    text = header(bundle())
+    data = bundle()
+    text = header(data)
     if "--check" in sys.argv:
-        if not OUT.exists() or OUT.read_text() != text:
+        # Compare the unzipped page: zlib builds differ (Python's bundled one,
+        # zlib-ng, ...) and give different compressed bytes for the same input.
+        if embedded_page() != gzip.decompress(data):
             sys.exit("portal_assets.h is out of date: run python3 esp/web/build.py")
         print("portal_assets.h is up to date")
         return
