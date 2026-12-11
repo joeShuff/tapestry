@@ -35,6 +35,8 @@ bool apMode = false;
 bool mdnsStarted = false;
 bool clockStarted = false;
 uint32_t lastStaAttempt = 0;
+uint32_t setupUntil = 0;          // set-up mode opened by the button ends at this millis(); 0 = not
+bool wasConnected = false;
 uint32_t restartAt = 0;           // millis() when a scheduled restart is due; 0 = none
 bool mdnsRefresh = false;         // name changed: re-announce from the main loop
 
@@ -43,7 +45,8 @@ uint32_t sdCacheAt = 0;
 bool sdCacheValid = false;
 
 constexpr uint32_t STA_CONNECT_MS   = 15000;   // first join at boot
-constexpr uint32_t STA_RETRY_MS     = 120000;  // in set-up mode, retry the saved network this often
+constexpr uint32_t STA_RETRY_MS     = 30000;   // retry the saved network this often
+constexpr uint32_t SETUP_MODE_MS    = 600000;  // set-up mode opened by the button lasts 10 minutes
 constexpr const char* AP_IP_URL     = "http://192.168.4.1/";
 
 PlayerStatus readStatus() {
@@ -127,38 +130,76 @@ void beginNetwork() {
 
     if (WiFi.status() == WL_CONNECTED) {
       onJoined();
+      wasConnected = true;
       return;
     }
 
-    Serial.println("Could not join Wi-Fi.");
-  } else {
-    Serial.println("No Wi-Fi set up yet.");
+    // No open set-up network once Wi-Fi is saved: after a power cut the
+    // router may just be slower than the player, and an open network would
+    // let anyone nearby change its settings. Keep retrying instead; holding
+    // Play/Pause for 5 s opens set-up mode on purpose (Portal::startSetupMode).
+    Serial.println("Could not join Wi-Fi yet; will keep trying. Hold Play/Pause for 5 s for set-up mode.");
+    lastStaAttempt = millis();
+    return;
   }
 
+  Serial.println("No Wi-Fi set up yet.");
   startAccessPoint();
   lastStaAttempt = millis();
 }
 
-// In set-up mode, quietly retry the saved network when nobody is using the
-// access point (a router that was rebooting when the player started).
-void retryStation() {
-  if (!apMode) return;
+void closeAccessPoint() {
+  dns.stop();
+  WiFi.softAPdisconnect(true);
+  WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);
+  apMode = false;
+  setupUntil = 0;
+}
 
-  if (WiFi.status() == WL_CONNECTED) {
-    Serial.println("Joined the saved Wi-Fi; closing the set-up access point.");
-    dns.stop();
-    WiFi.softAPdisconnect(true);
-    WiFi.mode(WIFI_STA);
-    WiFi.setSleep(false);
-    apMode = false;
-    onJoined();
+// Keeps the player on the saved network, and ends set-up mode when it's done.
+void networkLoop() {
+  bool connected = WiFi.status() == WL_CONNECTED;
+  String ssid;
+
+  if (!apMode) {
+    if (connected && !wasConnected) onJoined();   // joined late, e.g. after a router restart
+    wasConnected = connected;
+    if (connected) return;
+
+    // Not joined: retry the saved network now and then.
+    if (millis() - lastStaAttempt < STA_RETRY_MS) return;
+    ssid = Settings::wifiSsid();
+    if (!ssid.length()) return;
+    lastStaAttempt = millis();
+    WiFi.disconnect();
+    WiFi.begin(ssid.c_str(), Settings::wifiPassword().c_str());
     return;
   }
 
-  String ssid = Settings::wifiSsid();
-  if (!ssid.length() || WiFi.softAPgetStationNum() > 0) return;
-  if (millis() - lastStaAttempt < STA_RETRY_MS) return;
+  bool held = setupUntil && (int32_t)(setupUntil - millis()) > 0;   // set-up opened by the button
 
+  if (setupUntil && !held) {
+    Serial.println("Set-up mode timed out; closing the set-up network.");
+    closeAccessPoint();
+    wasConnected = false;   // re-announce once joined
+    return;
+  }
+
+  if (connected && !held) {
+    Serial.println("Joined the saved Wi-Fi; closing the set-up network.");
+    closeAccessPoint();
+    onJoined();
+    wasConnected = true;
+    return;
+  }
+
+  // A fresh player: quietly retry the saved network (if any) when nobody
+  // is using the set-up network.
+  if (connected || WiFi.softAPgetStationNum() > 0) return;
+  if (millis() - lastStaAttempt < STA_RETRY_MS) return;
+  ssid = Settings::wifiSsid();
+  if (!ssid.length()) return;
   lastStaAttempt = millis();
   WiFi.begin(ssid.c_str(), Settings::wifiPassword().c_str());
 }
@@ -749,7 +790,7 @@ void begin() {
 
 void loop() {
   if (apMode) dns.processNextRequest();
-  retryStation();
+  networkLoop();
 
   if (mdnsRefresh) {
     mdnsRefresh = false;
@@ -761,6 +802,13 @@ void loop() {
     delay(100);
     ESP.restart();
   }
+}
+
+void startSetupMode() {
+  setupUntil = millis() + SETUP_MODE_MS;
+  if (!setupUntil) setupUntil = 1;
+  if (!apMode) startAccessPoint();   // AP+STA: an existing connection stays up
+  Serial.println("Set-up mode for 10 minutes.");
 }
 
 bool wifiConnected() {

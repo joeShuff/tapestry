@@ -9,6 +9,8 @@ Arduino firmware for an ESP32-S3 DevKitC-1 (N16R8) with two PN532 NFC readers (c
 3. Under Settings, pick your home Wi-Fi and enter its password. The player restarts and joins it.
 4. Open http://tapestry-xxxx.local/ (the last four characters of the player's MAC address, shown on the set-up page), or use the Tapestry app, which finds players for you.
 
+Once Wi-Fi is saved, the player never opens the set-up network by itself: if it can't join (say the router is still starting after a power cut), it keeps retrying every 30 s. To change networks, hold Play/Pause for 5 s; the set-up network then stays open for 10 minutes.
+
 `secrets.h` is now optional. If you create one from `secrets.example.h`, its Wi-Fi details are used until you save different ones in the portal.
 
 ## The web portal
@@ -55,7 +57,7 @@ Six momentary push buttons. Each one goes between its GPIO and GND. The firmware
 | Button | GPIO | What it does |
 |---|---|---|
 | Power | 2 | Hold 3 s: pauses, remembers the card's position and volume, and puts the board into deep sleep. Press to wake. |
-| Play/pause | 42 | Pause and resume. If the track has finished and the card is still on, plays it again. |
+| Play/pause | 42 | Pause and resume. If the track has finished and the card is still on, plays it again. Hold 5 s: opens the Wi-Fi set-up network for 10 minutes. |
 | Skip back | 41 | Back 30 s |
 | Skip forward | 40 | Forward 30 s (past the end stops the track) |
 | Volume down | 39 | Down 5 %; hold to keep going |

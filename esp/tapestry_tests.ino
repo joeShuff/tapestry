@@ -64,6 +64,7 @@ constexpr int VOLUME_STEP  = 5;
 constexpr uint32_t SKIP_SECONDS   = 30;
 constexpr uint32_t REWIND_SECONDS = 2;    // backs up this far when a card resumes
 constexpr uint32_t POWER_HOLD_MS  = 3000;
+constexpr uint32_t SETUP_HOLD_MS  = 5000;   // hold Play/Pause this long for Wi-Fi set-up mode
 
 // NFC polling. The readers take turns, one poll every NFC_POLL_GAP_MS.
 // A tag counts as lifted when its reader hasn't seen it for NFC_REMOVE_MS.
@@ -124,8 +125,8 @@ RTC_DATA_ATTR uint32_t sleepByte = 0;
 RTC_DATA_ATTR uint32_t sleepSize = 0;
 RTC_DATA_ATTR int sleepVolume = -1;
 
-enum Action : uint8_t { PLAY_PAUSE, SKIP_BACK, SKIP_FORWARD, VOLUME_DOWN, VOLUME_UP, POWER };
-const char* ACTION_NAMES[] = { "play/pause", "skip back", "skip forward", "volume down", "volume up", "power" };
+enum Action : uint8_t { PLAY_PAUSE, SKIP_BACK, SKIP_FORWARD, VOLUME_DOWN, VOLUME_UP, POWER, SETUP_MODE };
+const char* ACTION_NAMES[] = { "play/pause", "skip back", "skip forward", "volume down", "volume up", "power", "set-up mode" };
 QueueHandle_t buttonEvents;
 
 // ==========================================
@@ -612,6 +613,7 @@ struct Button {
 Button buttons[] = {
   { BTN_POWER,        POWER,        false, POWER_HOLD_MS },
   { BTN_PLAY_PAUSE,   PLAY_PAUSE,   false, 0 },
+  { BTN_PLAY_PAUSE,   SETUP_MODE,   false, SETUP_HOLD_MS },   // same button, held: opens Wi-Fi set-up
   { BTN_SKIP_BACK,    SKIP_BACK,    false, 0 },
   { BTN_SKIP_FORWARD, SKIP_FORWARD, false, 0 },
   { BTN_VOLUME_DOWN,  VOLUME_DOWN,  true,  0 },
@@ -749,6 +751,10 @@ void handleButton(Action action) {
 
     case POWER:
       powerOff();
+      break;
+
+    case SETUP_MODE:
+      Portal::startSetupMode();
       break;
   }
 }

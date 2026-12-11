@@ -53,6 +53,10 @@ namespace Portal {
   // Call every main loop pass: retries Wi-Fi, handles scheduled restarts.
   void loop();
 
+  // Opens the set-up network for 10 minutes (Play/Pause held 5 s). A player
+  // with no saved Wi-Fi is in set-up mode from boot.
+  void startSetupMode();
+
   bool wifiConnected();     // joined the home network (not set-up AP mode)
   bool setupMode();         // running the set-up access point
 
