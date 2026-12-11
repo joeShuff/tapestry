@@ -8,7 +8,7 @@ A first-spin, hand-solderable carrier for the ESP32-S3 DevKitC-1, the MAX98357A 
 |---|---|
 | Size | 100 × 100 mm, 2 layers, 1.6 mm FR-4, 4 × M3 holes |
 | Power | USB-C (power only) → 2 A PTC fuse → TVS → amp branch and DevKit branch (ferrite + Schottky). AMS1117-3.3 for the readers |
-| Parts | All passives 0805/1206 hand-solder pads, SOT-23/SOT-223/SMA, everything else through-hole |
+| Parts | SMD parts have JLCPCB/LCSC numbers. All passives 0805/1206 hand-solder pads, SOT-23/SOT-223/SMA, everything else through-hole |
 | Checks | KiCad DRC: 0 errors, 0 unconnected pads. Schematic ↔ PCB netlist parity: 161/161 pins |
 
 ## Ordering from PCBWay
@@ -29,6 +29,15 @@ Upload **`fab/tapestry-carrier-revA-test-gerbers.zip`** at <https://www.pcbway.c
 | Assembly | None. Every part is hand-solderable |
 
 If you do want PCBWay to assemble the SMD parts: tick "PCB Assembly", upload `fab/tapestry-carrier-BOM.csv` and `fab/tapestry-carrier-CPL.csv` (top side, SMD only, do-not-fit parts left out). Assembly is quoted by hand, usually within 1-2 working days.
+
+## Ordering from JLCPCB (with SMD assembly)
+
+Upload the same Gerber zip at <https://cart.jlcpcb.com/quote>, choose the same board options, then turn on **PCB Assembly** (top side, Economic). When it asks for files, upload **`fab/tapestry-carrier-BOM-JLCPCB.csv`** (the BOM, with an `LCSC Part #` column) and **`fab/tapestry-carrier-CPL.csv`** (where each part goes). JLCPCB shows the assembly price at checkout.
+
+- 13 lines, 27 SMD parts. 9 of the 13 lines are JLCPCB **Basic** parts (no loading fee). 4 are **Extended** (USB-C J1, fuse F1, TVS D1, ferrite FB1) and usually add a small loading fee each; check the current fee at checkout.
+- The LCSC numbers were checked against JLCPCB's parts index on 2026-12-11. Stock moves daily, and the USB-C socket (C3151650) had only a few hundred in stock, so check it is still available.
+- In the placement preview, check the orientation of D1, D2 (stripe = cathode), U3, Q2, Q3 and J1 against the silkscreen before paying. JLCPCB's rotation rules differ from KiCad's for some packages and it can be fixed in the preview.
+- Through-hole parts (headers, sockets, buttons, JST, C1, C3) are not in the JLCPCB BOM; solder those by hand.
 
 Other files in `fab/`: `tapestry-carrier-schematic.pdf`, `schematic.png`, `render-top.png`, `render-bottom.png`, `tapestry-carrier-BOM-extras.csv` (sockets, key caps and cables to buy).
 

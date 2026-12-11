@@ -13,9 +13,18 @@ for i,((val,fp,mpn,dnp),ps) in enumerate(sorted(groups.items(),key=lambda kv:(kv
     if p['ref'].startswith('SW'): val='Tactile 12 mm'; desc='12 mm tactile switch, THT (add 12 mm key caps)'
     if p['ref'] in('Q2','Q3'): val='AO3401A'; desc='P-FET high-side switch for each reader 3.3 V (GPIO21/47 high = off)'
     if p['ref'] in('R12','R13'): val='10k'; desc='Gate pull-down, keeps readers powered by default'
-    rows.append([i,len(ps),refs,mpn,p['mfr'],f"{val} - {desc}",fp.split(':')[1],p['typ'],"DNF (do not fit)" if dnp else ""])
+    rows.append([i,len(ps),refs,mpn,p['mfr'],f"{val} - {desc}",fp.split(':')[1],p['typ'],"DNF (do not fit)" if dnp else "",p.get("lcsc","")])
 with open(f'{fab}/tapestry-carrier-BOM.csv','w',newline='') as f:
-    w=csv.writer(f); w.writerow(["Line#","Qty","Designator","MPN","Manufacturer","Description","Package","Type","Fit"]); w.writerows(rows)
+    w=csv.writer(f); w.writerow(["Line#","Qty","Designator","MPN","Manufacturer","Description","Package","Type","Fit","LCSC"]); w.writerows(rows)
+# JLCPCB assembly BOM: fitted SMD parts with LCSC numbers
+jl=collections.OrderedDict()
+for p in design.PARTS:
+    if p['dnp'] or p['typ']!='SMD' or p['lib'].startswith('Jumper:'): continue
+    jl.setdefault((p['lcsc'],p['fp']),[]).append(p)
+with open(f'{fab}/tapestry-carrier-BOM-JLCPCB.csv','w',newline='') as f:
+    w=csv.writer(f); w.writerow(["Comment","Designator","Footprint","LCSC Part #","Basic/Extended"])
+    for (lc,fp),ps in jl.items():
+        w.writerow([ps[0]['value'] if not ps[0]['ref'].startswith('Q') else ps[0]['mpn'],",".join(q['ref'] for q in ps),fp.split(':')[1],lc,"Basic" if ps[0]['basic'] else "Extended"])
 # off-board / loose parts
 extra=[["2","PinSocket 1x22 2.54 mm female header (for U1)","Sullins PPTC221LFBN-RC or any"],
        ["1","PinSocket 1x07 2.54 mm female header (for U2)","any"],

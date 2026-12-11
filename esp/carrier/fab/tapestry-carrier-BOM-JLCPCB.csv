@@ -1,0 +1,14 @@
+Comment,Designator,Footprint,LCSC Part #,Basic/Extended
+USB-C power in,J1,USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal,C3151650,Extended
+5.1k,"R4,R5",R_0805_2012Metric_Pad1.20x1.40mm_HandSolder,C27834,Basic
+2A hold,F1,Fuse_1812_4532Metric_Pad1.30x3.40mm_HandSolder,C210837,Extended
+SMAJ5.0A,D1,D_SMA_Handsoldering,C908757,Extended
+10uF,"C2,C10,C4,C6,C8",C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,C440198,Basic
+AMS1117-3.3,U3,SOT-223-3_TabPin2,C6186,Basic
+22uF,"C11,C5",C_1206_3216Metric_Pad1.33x1.80mm_HandSolder,C12891,Basic
+100nF,"C12,C14,C13,C7,C9",C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,C49678,Basic
+220R@100MHz 2A,FB1,L_0805_2012Metric_Pad1.15x1.40mm_HandSolder,C85840,Extended
+SS34,D2,D_SMA_Handsoldering,C8678,Basic
+33R,"R1,R2,R3",R_0805_2012Metric_Pad1.20x1.40mm_HandSolder,C17634,Basic
+AO3401A,"Q2,Q3",SOT-23,C15127,Basic
+10k,"R12,R13",R_0805_2012Metric_Pad1.20x1.40mm_HandSolder,C17414,Basic

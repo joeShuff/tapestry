@@ -28,6 +28,7 @@ for p in design.PARTS:
     b.Add(fp)
     fp.SetPosition(V(*p['at'])); fp.SetOrientationDegrees(p['rot'])
     fp.SetPath(pcbnew.KIID_PATH('/'+uu[p['ref']]))
+    if p.get('lcsc'): fp.SetProperty('LCSC',p['lcsc'])
     for k in ('MPN','Manufacturer','Description'):
         if p[{'MPN':'mpn','Manufacturer':'mfr','Description':'desc'}[k]]:
             fp.SetProperty(k,p[{'MPN':'mpn','Manufacturer':'mfr','Description':'desc'}[k]])

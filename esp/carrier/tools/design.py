@@ -130,3 +130,31 @@ NETCLASSES = {
   "USB":   dict(nets=["VBUS"], width=0.6, clearance=0.2, via_d=0.9, via_drill=0.45),
   "Rail3V3": dict(nets=["+3V3","+3V3_DEV"], width=0.5, clearance=0.2, via_d=0.8, via_drill=0.4),
 }
+
+# JLCPCB / LCSC part numbers (checked against the jlcsearch index 2026-12-11).
+# Basic parts carry no feeder fee at JLCPCB; extended parts are marked.
+LCSC = {  # old MPN -> (MPN, manufacturer, LCSC #, basic?)
+  "CL21B104KBCNNNC": ("CC0805KRX7R9BB104","Yageo","C49678",True),
+  "CL21A106KOQNNNE": ("GRM21BR61H106KE43L","Murata","C440198",True),
+  "CL31A226KAHNNNE": ("CL31A226KAHNNNE","Samsung","C12891",True),
+  "RC0805FR-075K1L": ("0805W8F5101T5E","UNI-ROYAL","C27834",True),
+  "RC0805FR-0733RL": ("0805W8F330JT5E","UNI-ROYAL","C17634",True),
+  "RC0805FR-0710KL": ("0805W8F1002T5E","UNI-ROYAL","C17414",True),
+  "RC0805FR-074K7L": ("0805W8F4701T5E","UNI-ROYAL","C17673",True),
+  "RC0805FR-07100KL":("0805W8F1003T5E","UNI-ROYAL","C149504",True),
+  "RC0805FR-07100RL":("0805W8F1000T5E","UNI-ROYAL","C17408",True),
+  "AMS1117-3.3":     ("AMS1117-3.3","Advanced Monolithic Systems","C6186",True),
+  "SS34":            ("SS34","MDD","C8678",True),
+  "AO3401A":         ("AO3401A","Alpha & Omega","C15127",True),
+  "2N7002LT1G":      ("2N7002","Jiangsu Changjing","C8545",True),
+  "SMAJ5.0A":        ("SMAJ5.0A","Littelfuse","C908757",False),
+  "MF-MSMF200-2":    ("MF-MSMF200-2","Bourns","C210837",False),
+  "BLM21PG601SN1D":  ("BLM21PG221SN1D","Murata","C85840",False),
+  "USB4125-GF-A":    ("USB4125-GF-A","GCT","C3151650",False),
+}
+for _p in PARTS:
+    _p['lcsc']=''; _p['basic']=None
+    if _p['mpn'] in LCSC:
+        _p['mpn'],_p['mfr'],_p['lcsc'],_p['basic']=LCSC[_p['mpn']]
+    if _p['ref']=='FB1':
+        _p['value']='220R@100MHz 2A'; _p['desc']='Ferrite bead 220 R @ 100 MHz, 2 A, 0805 (or 0 R link)'

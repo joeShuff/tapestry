@@ -152,7 +152,7 @@ for (p,sx,sy,pins) in symbols:
     fields=[("Reference",p['ref'],xr,ys if not p['lib'].startswith('Device') else sy-1.27,False),
             ("Value",p['value'],xr,ye if not p['lib'].startswith('Device') else sy+1.27,False),
             ("Footprint",p['fp'],sx,sy,True),("Datasheet","~",sx,sy,True),
-            ("MPN",p['mpn'],sx,sy,True),("Manufacturer",p['mfr'],sx,sy,True),("Description",p['desc'],sx,sy,True)]
+            ("MPN",p['mpn'],sx,sy,True),("LCSC",p.get('lcsc',''),sx,sy,True),("Manufacturer",p['mfr'],sx,sy,True),("Description",p['desc'],sx,sy,True)]
     for k,v,fx,fy,hid in fields:
         just=' (justify left)' if p['lib'].startswith(('Device','Jumper')) and k in ('Reference','Value') else ''
         o.append(f'    (property "{k}" "{v}" (at {fx:.2f} {fy:.2f} 0)\n      (effects (font (size 1.27 1.27)){just}{" hide" if hid else ""})\n    )\n')
