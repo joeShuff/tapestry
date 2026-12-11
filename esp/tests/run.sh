@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# Host tests for the firmware, run by CI before the firmware build.
-# Run from anywhere: bash esp/tests/run.sh
+# Builds and runs the host tests for the ESP32 firmware (no hardware needed).
+# Usage: esp/tests/run.sh   (from anywhere)
 set -euo pipefail
-esp=$(cd "$(dirname "$0")/.." && pwd)
-tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+cd "$(dirname "$0")/.."
+out="$(mktemp -d)"
+trap 'rm -rf "$out"' EXIT
 
 for fallback in true false; do
-  g++ -std=gnu++17 -DFALLBACK=$fallback -I"$esp/tests/shim" "$esp/tests/nfc_arbitration_test.cpp" -o "$tmp/nfc"
-  echo -n "FALLBACK_TO_OTHER_TAG=$fallback: "; "$tmp/nfc"
+  echo "== nfc_arbitration_test (FALLBACK_TO_OTHER_TAG=$fallback)"
+  g++ -std=gnu++17 -Wall -Wextra -Werror -DFALLBACK="$fallback" -Itests/shim \
+    tests/nfc_arbitration_test.cpp -o "$out/nfc_test_$fallback"
+  "$out/nfc_test_$fallback" | tail -n 1
 done
