@@ -3,8 +3,6 @@
 #include <ArduinoJson.h>
 #include <SPI.h>
 #include <SD.h>
-#include <Wire.h>
-#include <Adafruit_PN532.h>
 #include <ESP8266Audio.h>
 #include <AudioFileSourceSD.h>
 #include <AudioGeneratorMP3.h>
@@ -12,24 +10,28 @@
 #include <mbedtls/sha256.h>
 #include <driver/rtc_io.h>
 
-// Wi-Fi credentials live in secrets.h, which git ignores.
-// Copy secrets.example.h to secrets.h and fill it in.
-#if __has_include("secrets.h")
-#include "secrets.h"
-#else
-#include "secrets.example.h"  // CI and fresh clones build with the placeholders
-#endif
+// The player's own web portal, card library and saved settings.
+// Wi-Fi is set up from the portal; secrets.h is optional (see settings.cpp).
+#include "settings.h"
+#include "library.h"
+#include "web_portal.h"
 
 // ==========================================
 // TAPESTRY CONFIGURATION
 // ==========================================
 
-// Tapestry server
-const char* SERVER_BASE_URL = "http://192.168.0.15:8120";
+// Cards and audio normally live on this player's SD card and are managed
+// from its web portal. A Tapestry server is optional: pick "From a Tapestry
+// server" in the portal's Settings to use one (e.g. several players sharing
+// one library). Server audio is cached under /tapestry/cache on the SD card.
 
-// NFC reader - PN532 I2C
-constexpr int PN532_SDA = 8;
+// NFC readers - two PN532s in I2C mode. They share a fixed I2C address,
+// so each has its own bus. The figure reader can be left off; the player
+// runs with whichever readers it finds.
+constexpr int PN532_SDA = 8;          // card slot reader (Wire)
 constexpr int PN532_SCL = 9;
+constexpr int PN532_FIGURE_SDA = 14;  // figure dock reader (Wire1)
+constexpr int PN532_FIGURE_SCL = 47;
 
 // Audio - MAX98357A
 constexpr int I2S_BCLK = 15;
@@ -55,25 +57,35 @@ constexpr int BTN_SKIP_FORWARD = 40;
 constexpr int BTN_VOLUME_DOWN  = 39;
 constexpr int BTN_VOLUME_UP    = 38;
 
-// Volume in percent: 20 matches the old AUDIO_VOLUME of 0.20.
-constexpr int START_VOLUME = 20;
+// Volume in percent. The start-up volume is a portal setting (default 20).
 constexpr int MAX_VOLUME   = 60;      // the volume buttons won't go above this
 constexpr int VOLUME_STEP  = 5;
 
 constexpr uint32_t SKIP_SECONDS   = 30;
 constexpr uint32_t REWIND_SECONDS = 2;    // backs up this far when a card resumes
 constexpr uint32_t POWER_HOLD_MS  = 3000;
+constexpr uint32_t SETUP_HOLD_MS  = 5000;   // hold Play/Pause this long for Wi-Fi set-up mode
 
-// NFC polling. A short timeout keeps the main loop responsive; a card counts
-// as removed after this many missed reads in a row.
-constexpr uint16_t NFC_TIMEOUT_MS = 100;
-constexpr int      CARD_MISSES    = 5;
+// NFC polling. The readers take turns, one poll every NFC_POLL_GAP_MS.
+// A tag counts as lifted when its reader hasn't seen it for NFC_REMOVE_MS.
+constexpr uint16_t NFC_TIMEOUT_MS  = 100;   // longest wait for one PN532 reply
+constexpr uint8_t  NFC_RETRIES     = 1;     // PN532 search retries per poll (0xFF = forever)
+constexpr uint32_t NFC_POLL_GAP_MS = 100;   // raise to 300-500 on battery
+constexpr uint32_t NFC_REMOVE_MS   = 700;
+
+// When the playing tag is lifted and the other reader still has a tag,
+// true plays that one (from where it was), false pauses until a tag is placed.
+constexpr bool FALLBACK_TO_OTHER_TAG = true;
+
+// How many tags remember where they were, so swapping between a card and a
+// figure carries on where each one stopped.
+constexpr int BOOKMARKS = 4;
+
+#include "nfc_readers.h"
 
 // ==========================================
 // GLOBAL OBJECTS
 // ==========================================
-
-Adafruit_PN532 nfc(-1, -1, &Wire);
 
 // Audio objects. The audio task and the main loop both use these,
 // so only touch them while holding audioLock.
@@ -84,59 +96,50 @@ SemaphoreHandle_t audioLock;
 volatile bool trackEnded = false;   // set by the audio task when the decoder stops
 
 // Player state (main loop only)
-String lastUID = "";            // card on the reader now
-int missedCardReads = 0;
+String lastUID = "";            // tag that should be playing now (see pollReaders)
 String loadedUID = "";          // card whose audio is loaded, playing or paused
-int loadedFile = -1;
+String loadedPath = "";         // its audio file on the SD card
+String loadedTitle = "";
+int32_t loadedLibraryId = -1;   // local library id, for the portal; -1 for server audio
 size_t loadedSize = 0;
 uint32_t bytesPerSecond = 16000;   // estimated from the MP3 header; used for skip and rewind
 bool playing = false;
 uint32_t resumeByte = 0;        // where to carry on when paused
-int volume = START_VOLUME;
+int volume = 20;
+
+// Where recently played tags stopped, so going back to one carries on.
+struct Bookmark {
+  String uid;
+  String path;
+  uint32_t pos;
+  size_t size;       // of the audio file, to spot a replaced file
+  uint32_t usedAt;
+};
+Bookmark bookmarks[BOOKMARKS];
 
 // Kept in RTC memory, which survives the power button's deep sleep,
 // so the card resumes where it was and the volume stays as it was.
 RTC_DATA_ATTR char sleepUID[32] = "";
-RTC_DATA_ATTR int sleepFile = -1;
+RTC_DATA_ATTR char sleepPath[48] = "";
 RTC_DATA_ATTR uint32_t sleepByte = 0;
+RTC_DATA_ATTR uint32_t sleepSize = 0;
 RTC_DATA_ATTR int sleepVolume = -1;
 
-enum Action : uint8_t { PLAY_PAUSE, SKIP_BACK, SKIP_FORWARD, VOLUME_DOWN, VOLUME_UP, POWER };
-const char* ACTION_NAMES[] = { "play/pause", "skip back", "skip forward", "volume down", "volume up", "power" };
+enum Action : uint8_t { PLAY_PAUSE, SKIP_BACK, SKIP_FORWARD, VOLUME_DOWN, VOLUME_UP, POWER, SETUP_MODE };
+const char* ACTION_NAMES[] = { "play/pause", "skip back", "skip forward", "volume down", "volume up", "power", "set-up mode" };
 QueueHandle_t buttonEvents;
 
 // ==========================================
 // WIFI
 // ==========================================
 
+// The portal owns Wi-Fi (see web_portal.cpp): it joins the saved network,
+// or runs a set-up access point. Server lookups just need to know if we're on.
 bool connectWiFi() {
-  if (WiFi.status() == WL_CONNECTED) {
-    return true;
-  }
-
-  Serial.println("Connecting to Wi-Fi...");
-
-  WiFi.mode(WIFI_STA);
-  WiFi.setSleep(false);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-
-  unsigned long start = millis();
-
-  while (WiFi.status() != WL_CONNECTED) {
-    delay(500);
-    Serial.print(".");
-
-    if (millis() - start > 20000) {
-      Serial.println("\nWi-Fi connection failed!");
-      return false;
-    }
-  }
-
-  Serial.println("\nWi-Fi connected!");
-  Serial.print("IP address: ");
-  Serial.println(WiFi.localIP());
-
-  return true;
+  if (Portal::wifiConnected()) return true;
+  Serial.println(Portal::setupMode() ? "Wi-Fi isn't set up yet: open the portal to set it up."
+                                     : "Wi-Fi is not connected.");
+  return false;
 }
 
 // ==========================================
@@ -159,11 +162,7 @@ String hashToString(uint8_t* hash) {
 // ==========================================
 
 String makeServerURL(String path) {
-  String base = SERVER_BASE_URL;
-
-  if (base.endsWith("/")) {
-    base.remove(base.length() - 1);
-  }
+  String base = Settings::serverUrl();
 
   if (!path.startsWith("/")) {
     path = "/" + path;
@@ -261,12 +260,18 @@ bool lookupCard(String uid, int& fileID, String& title,
 // DOWNLOAD AUDIO TO SD CARD
 // ==========================================
 
+String serverCachePath(int fileID) {
+  return "/tapestry/cache/audio_" + String(fileID) + ".mp3";
+}
+
 bool downloadAudio(int fileID, String downloadURL,
                    String expectedHash, size_t expectedSize) {
 
-  String filename = "/audio_" + String(fileID) + ".mp3";
+  if (!SD.exists("/tapestry/cache")) SD.mkdir("/tapestry/cache");
+
+  String filename = serverCachePath(fileID);
   String tempFilename = filename + ".tmp";
-  String hashFilename = "/audio_" + String(fileID) + ".sha256";
+  String hashFilename = "/tapestry/cache/audio_" + String(fileID) + ".sha256";
 
   // Check whether we already have the correct version.
   if (SD.exists(filename) && SD.exists(hashFilename)) {
@@ -422,10 +427,6 @@ bool downloadAudio(int fileID, String downloadURL,
 // AUDIO
 // ==========================================
 
-String audioPath(int fileID) {
-  return "/audio_" + String(fileID) + ".mp3";
-}
-
 // Runs on its own task so audio keeps flowing while the main loop
 // polls NFC and handles buttons.
 void audioTask(void*) {
@@ -506,10 +507,13 @@ uint32_t stopPlayback() {
   return pos;
 }
 
-bool startPlayback(int fileID, uint32_t startByte) {
+bool startPlayback(const String& filename, uint32_t startByte) {
   stopPlayback();
 
-  String filename = audioPath(fileID);
+  if (portalPlaybackBlocked) {
+    Serial.println("Playback is blocked while the firmware updates.");
+    return false;
+  }
 
   Serial.println("\nStarting playback...");
   Serial.println(filename);
@@ -562,7 +566,7 @@ bool startPlayback(int fileID, uint32_t startByte) {
 
   xSemaphoreGive(audioLock);
 
-  loadedFile = fileID;
+  loadedPath = filename;
   loadedSize = size;
   bytesPerSecond = bps;
   playing = ok;
@@ -571,7 +575,7 @@ bool startPlayback(int fileID, uint32_t startByte) {
 
 void resumePlayback() {
   uint32_t rewind = REWIND_SECONDS * bytesPerSecond;
-  startPlayback(loadedFile, resumeByte > rewind ? resumeByte - rewind : 0);
+  startPlayback(loadedPath, resumeByte > rewind ? resumeByte - rewind : 0);
 }
 
 void pausePlayback() {
@@ -609,6 +613,7 @@ struct Button {
 Button buttons[] = {
   { BTN_POWER,        POWER,        false, POWER_HOLD_MS },
   { BTN_PLAY_PAUSE,   PLAY_PAUSE,   false, 0 },
+  { BTN_PLAY_PAUSE,   SETUP_MODE,   false, SETUP_HOLD_MS },   // same button, held: opens Wi-Fi set-up
   { BTN_SKIP_BACK,    SKIP_BACK,    false, 0 },
   { BTN_SKIP_FORWARD, SKIP_FORWARD, false, 0 },
   { BTN_VOLUME_DOWN,  VOLUME_DOWN,  true,  0 },
@@ -679,8 +684,9 @@ void powerOff() {
   if (playing) pausePlayback();
 
   strlcpy(sleepUID, loadedUID.c_str(), sizeof(sleepUID));
-  sleepFile = loadedFile;
+  strlcpy(sleepPath, loadedPath.c_str(), sizeof(sleepPath));
   sleepByte = resumeByte;
+  sleepSize = loadedSize;
   sleepVolume = volume;
 
   while (digitalRead(BTN_POWER) == LOW) delay(10);   // sleeping while held would wake straight away
@@ -713,8 +719,9 @@ void handleButton(Action action) {
     case PLAY_PAUSE:
       if (playing) {
         pausePlayback();
-      } else if (lastUID != "" && lastUID == loadedUID) {
+      } else if ((lastUID != "" && lastUID == loadedUID) || (loadedUID == "" && loadedPath != "")) {
         resumePlayback();   // also replays a finished track from the start
+                            // (the second case is audio started from the portal)
       } else {
         Serial.println("Place a card to play.");
       }
@@ -731,9 +738,9 @@ void handleButton(Action action) {
       uint32_t jump = SKIP_SECONDS * bytesPerSecond;
 
       if (action == SKIP_BACK) {
-        startPlayback(loadedFile, pos > jump ? pos - jump : 0);
+        startPlayback(loadedPath, pos > jump ? pos - jump : 0);
       } else if (pos + jump < loadedSize) {
-        startPlayback(loadedFile, pos + jump);
+        startPlayback(loadedPath, pos + jump);
       } else {
         stopPlayback();
         resumeByte = 0;
@@ -745,12 +752,62 @@ void handleButton(Action action) {
     case POWER:
       powerOff();
       break;
+
+    case SETUP_MODE:
+      Portal::startSetupMode();
+      break;
   }
 }
 
 // ==========================================
 // HANDLE NFC CARD
 // ==========================================
+
+void saveBookmark() {
+  if (loadedUID == "" || loadedPath == "") return;
+
+  Bookmark* slot = &bookmarks[0];
+
+  for (Bookmark& b : bookmarks) {
+    if (b.uid == loadedUID) { slot = &b; break; }
+    if (b.usedAt < slot->usedAt) slot = &b;   // otherwise reuse the oldest
+  }
+
+  *slot = { loadedUID, loadedPath, resumeByte, loadedSize, millis() };
+}
+
+bool takeBookmark(const String& uid, String& path, uint32_t& pos, size_t& size) {
+  for (Bookmark& b : bookmarks) {
+    if (b.uid != "" && b.uid == uid) {
+      path = b.path;
+      pos = b.pos;
+      size = b.size;
+      b.uid = "";
+      return true;
+    }
+  }
+
+  return false;
+}
+
+// In local mode a paused or bookmarked tag only resumes if the portal hasn't
+// since deleted, replaced or reassigned its audio. Also refreshes the title
+// the portal shows. Server mode resumes as before (it may be offline).
+bool canResume(const String& uid, const String& path, size_t size) {
+  if (Settings::source() != AudioSource::Local) return true;
+
+  LibraryFile file;
+  String label;
+
+  if (!Library::findCard(uid, file, label) || Library::audioPath(file.id) != path || file.size != size) {
+    Serial.println("Its audio changed in the portal, so it starts afresh.");
+    return false;
+  }
+
+  loadedTitle = label.length() ? label : file.title;
+  loadedLibraryId = file.id;
+  return true;
+}
 
 void handleCard(String uid) {
 
@@ -761,18 +818,71 @@ void handleCard(String uid) {
   Serial.print("UID: ");
   Serial.println(uid);
 
+  Library::noteScan(uid);   // lets the portal's "Add card" offer this card
+
+  if (portalPlaybackBlocked) {
+    Serial.println("Ignoring the card while the firmware updates.");
+    return;
+  }
+
   // Same card back on the reader: carry on where it stopped.
-  if (uid == loadedUID && loadedFile >= 0) {
-    Serial.println("Resuming.");
+  if (uid == loadedUID && loadedPath != "") {
+    if (canResume(uid, loadedPath, loadedSize)) {
+      Serial.println("Resuming.");
+      resumePlayback();
+      return;
+    }
+    loadedUID = "";   // stale: don't bookmark it, look the card up again below
+  }
+
+  // Switching tags: remember where this one was.
+  if (playing) resumeByte = stopPlayback();
+  saveBookmark();
+
+  // A tag played recently (e.g. the figure, after the card is pulled out)
+  // carries on where it stopped.
+  String path;
+  uint32_t pos;
+  size_t size;
+
+  if (takeBookmark(uid, path, pos, size) && canResume(uid, path, size)) {
+    Serial.println("Resuming from bookmark.");
+    loadedUID = uid;
+    loadedPath = path;
+    resumeByte = pos;
     resumePlayback();
     return;
   }
 
   stopPlayback();
   loadedUID = "";
-  loadedFile = -1;
+  loadedPath = "";
+  loadedTitle = "";
+  loadedLibraryId = -1;
   resumeByte = 0;
 
+  // Normally the card is looked up in the player's own library.
+  if (Settings::source() == AudioSource::Local) {
+    LibraryFile file;
+    String label;
+
+    if (!Library::findCard(uid, file, label)) {
+      Serial.println("Unknown card. Assign it in the portal's Waiting tab.");
+      Library::noteUnknown(uid);
+      return;
+    }
+
+    Serial.print("Playing: ");
+    Serial.println(file.title);
+
+    loadedUID = uid;
+    loadedTitle = label.length() ? label : file.title;
+    loadedLibraryId = file.id;
+    startPlayback(Library::audioPath(file.id), 0);
+    return;
+  }
+
+  // Server mode: look the card up on the Tapestry server and cache its audio.
   int fileID;
   String title;
   String downloadURL;
@@ -805,13 +915,15 @@ void handleCard(String uid) {
   }
 
   loadedUID = uid;
-  startPlayback(fileID, 0);
+  loadedTitle = title;
+  startPlayback(serverCachePath(fileID), 0);
 }
 
 void handleCardRemoved() {
   Serial.println("\nNFC card removed.");
 
-  if (playing) {
+  // Audio started from the portal isn't tied to a card, so it keeps playing.
+  if (playing && loadedUID != "") {
     pausePlayback();
   }
 }
@@ -831,11 +943,15 @@ void setup() {
   Serial.println("       TAPESTRY PLAYER");
   Serial.println("================================");
 
+  Settings::begin();
+  volume = Settings::startVolume();
+
   if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0 && sleepVolume >= 0) {
     Serial.println("Woken by the power button.");
     loadedUID = sleepUID;
-    loadedFile = sleepFile;
+    loadedPath = sleepPath;
     resumeByte = sleepByte;
+    loadedSize = sleepSize;
     volume = sleepVolume;
   }
 
@@ -858,6 +974,8 @@ void setup() {
 
   Serial.println("SD card ready!");
 
+  Library::begin();
+
   // Initialise audio
   audioLock = xSemaphoreCreateMutex();
   audioOutput = new AudioOutputI2S();
@@ -865,38 +983,86 @@ void setup() {
   setVolume(volume);
   xTaskCreatePinnedToCore(audioTask, "audio", 8192, nullptr, 2, nullptr, 0);
 
-  // Initialise NFC
-  Serial.println("\nInitialising PN532...");
+  // Initialise the NFC readers
+  setupReaders();
 
-  Wire.begin(PN532_SDA, PN532_SCL);
-
-  nfc.begin();
-
-  uint32_t version = nfc.getFirmwareVersion();
-
-  if (!version) {
-    Serial.println("ERROR: PN532 not detected!");
-    while (true) delay(1000);
-  }
-
-  Serial.println("PN532 detected!");
-
-  nfc.SAMConfig();
-
-  Serial.println("NFC reader ready!");
-
-  // Connect Wi-Fi
-  connectWiFi();
+  // Wi-Fi, the web portal and mDNS (tapestry-xxxx.local)
+  Portal::begin();
 
   Serial.println("\nTapestry is ready!");
-  Serial.println("Waiting for NFC card...");
+  Serial.println("Waiting for a card or a figure...");
 }
 
 // ==========================================
 // MAIN LOOP
 // ==========================================
 
+// Runs portal commands (buttons on the web page) on the main loop, which
+// owns the player state.
+void handlePortalCommand(const PortalCommand& c) {
+  switch (c.cmd) {
+    case PortalCmd::PlayPause:  handleButton(PLAY_PAUSE); break;
+    case PortalCmd::VolumeUp:   handleButton(VOLUME_UP); break;
+    case PortalCmd::VolumeDown: handleButton(VOLUME_DOWN); break;
+    case PortalCmd::SetVolume:  setVolume(c.value); break;
+    case PortalCmd::Stop:       if (playing) pausePlayback(); break;
+
+    case PortalCmd::PlayFile: {
+      LibraryFile file;
+      if (!Library::getFile(c.value, file)) break;
+      if (playing) resumeByte = stopPlayback();
+      saveBookmark();
+      loadedUID = "";   // not tied to a card: removing a card won't pause it
+      loadedTitle = file.title;
+      loadedLibraryId = file.id;
+      resumeByte = 0;
+      startPlayback(Library::audioPath(file.id), 0);
+      break;
+    }
+  }
+}
+
+// Shares what's playing with the portal, twice a second.
+void publishStatus() {
+  static uint32_t last = 0;
+  if (millis() - last < 500) return;
+  last = millis();
+
+  PlayerStatus s;
+  s.playing = playing;
+  strlcpy(s.uid, loadedUID.c_str(), sizeof(s.uid));
+  strlcpy(s.title, loadedPath != "" ? loadedTitle.c_str() : "", sizeof(s.title));
+  s.fileId = loadedPath != "" ? loadedLibraryId : -1;
+  s.volume = volume;
+  s.maxVolume = MAX_VOLUME;
+
+  uint32_t pos = resumeByte;
+  if (playing) {
+    xSemaphoreTake(audioLock, portMAX_DELAY);
+    if (audioFile && audioFile->isOpen()) pos = audioFile->getPos();
+    xSemaphoreGive(audioLock);
+  }
+  if (bytesPerSecond) {
+    s.positionSec = pos / bytesPerSecond;
+    s.durationSec = loadedSize / bytesPerSecond;
+  }
+
+  Portal::publishStatus(s);
+}
+
 void loop() {
+
+  Portal::loop();
+
+  PortalCommand portalCommand;
+  while (Portal::nextCommand(portalCommand)) {
+    handlePortalCommand(portalCommand);
+  }
+
+  // A firmware update is being written: stop and wait.
+  if (portalPlaybackBlocked && playing) {
+    pausePlayback();
+  }
 
   Action action;
 
@@ -910,51 +1076,21 @@ void loop() {
     Serial.println("Playback finished.");
   }
 
-  uint8_t uid[7];
-  uint8_t uidLength;
+  // Both readers feed one "what should play" answer; see nfc_readers.h.
+  String active = pollReaders();
 
-  bool success = nfc.readPassiveTargetID(
-    PN532_MIFARE_ISO14443A,
-    uid,
-    &uidLength,
-    NFC_TIMEOUT_MS
-  );
+  if (active != lastUID) {
+    lastUID = active;
 
-  if (success) {
-
-    missedCardReads = 0;
-
-    String uidString = "";
-
-    for (uint8_t i = 0; i < uidLength; i++) {
-      if (uid[i] < 0x10) {
-        uidString += "0";
-      }
-
-      uidString += String(uid[i], HEX);
-    }
-
-    uidString.toUpperCase();
-
-    // Only trigger once while the same card remains present.
-    if (uidString != lastUID) {
-      lastUID = uidString;
-      handleCard(uidString);
+    if (active == "") {
+      handleCardRemoved();
+    } else {
+      handleCard(active);
       // Drop presses made while the card was looked up and downloaded,
       // so they don't all fire at once now.
       xQueueReset(buttonEvents);
     }
-
-  } else {
-
-    missedCardReads++;
-
-    // Require multiple missed reads before considering
-    // the card removed.
-    if (missedCardReads >= CARD_MISSES && lastUID != "") {
-      lastUID = "";
-      missedCardReads = 0;
-      handleCardRemoved();
-    }
   }
+
+  publishStatus();
 }
