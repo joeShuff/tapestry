@@ -14,7 +14,11 @@
 
 // Wi-Fi credentials live in secrets.h, which git ignores.
 // Copy secrets.example.h to secrets.h and fill it in.
+#if __has_include("secrets.h")
 #include "secrets.h"
+#else
+#include "secrets.example.h"  // CI and fresh clones build with the placeholders
+#endif
 
 // ==========================================
 // TAPESTRY CONFIGURATION
