@@ -1,4 +1,3 @@
-
 #include <WiFi.h>
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
@@ -11,14 +10,19 @@
 #include <AudioGeneratorMP3.h>
 #include <AudioOutputI2S.h>
 #include <mbedtls/sha256.h>
+#include <driver/rtc_io.h>
+
+// Wi-Fi credentials live in secrets.h, which git ignores.
+// Copy secrets.example.h to secrets.h and fill it in.
+#if __has_include("secrets.h")
+#include "secrets.h"
+#else
+#include "secrets.example.h"  // CI and fresh clones build with the placeholders
+#endif
 
 // ==========================================
 // TAPESTRY CONFIGURATION
 // ==========================================
-
-// Wi-Fi credentials
-const char* WIFI_SSID = "REPLACE_WITH_WIFI_SSID";
-const char* WIFI_PASSWORD = "REPLACE_WITH_WIFI_PASSWORD";
 
 // Tapestry server
 const char* SERVER_BASE_URL = "http://192.168.0.15:8120";
@@ -40,8 +44,30 @@ constexpr int SD_SCK  = 6;
 constexpr int SD_MOSI = 5;
 constexpr int SD_MISO = 7;
 
-// Audio volume (0.0 to 1.0)
-constexpr float AUDIO_VOLUME = 0.20;
+// Buttons: each one goes between its pin and GND (internal pull-ups, no resistors).
+// These avoid the
+// NFC, amp, both SD wirings, the strapping pins, USB and the board's flash/PSRAM.
+// The power button must be an RTC pin (GPIO 0-21) so it can wake the board.
+constexpr int BTN_POWER        = 2;   // hold to sleep, press to wake
+constexpr int BTN_PLAY_PAUSE   = 42;
+constexpr int BTN_SKIP_BACK    = 41;
+constexpr int BTN_SKIP_FORWARD = 40;
+constexpr int BTN_VOLUME_DOWN  = 39;
+constexpr int BTN_VOLUME_UP    = 38;
+
+// Volume in percent: 20 matches the old AUDIO_VOLUME of 0.20.
+constexpr int START_VOLUME = 20;
+constexpr int MAX_VOLUME   = 60;      // the volume buttons won't go above this
+constexpr int VOLUME_STEP  = 5;
+
+constexpr uint32_t SKIP_SECONDS   = 30;
+constexpr uint32_t REWIND_SECONDS = 2;    // backs up this far when a card resumes
+constexpr uint32_t POWER_HOLD_MS  = 3000;
+
+// NFC polling. A short timeout keeps the main loop responsive; a card counts
+// as removed after this many missed reads in a row.
+constexpr uint16_t NFC_TIMEOUT_MS = 100;
+constexpr int      CARD_MISSES    = 5;
 
 // ==========================================
 // GLOBAL OBJECTS
@@ -49,12 +75,35 @@ constexpr float AUDIO_VOLUME = 0.20;
 
 Adafruit_PN532 nfc(-1, -1, &Wire);
 
+// Audio objects. The audio task and the main loop both use these,
+// so only touch them while holding audioLock.
 AudioGeneratorMP3* mp3 = nullptr;
 AudioFileSourceSD* audioFile = nullptr;
 AudioOutputI2S* audioOutput = nullptr;
+SemaphoreHandle_t audioLock;
+volatile bool trackEnded = false;   // set by the audio task when the decoder stops
 
-String lastUID = "";
+// Player state (main loop only)
+String lastUID = "";            // card on the reader now
 int missedCardReads = 0;
+String loadedUID = "";          // card whose audio is loaded, playing or paused
+int loadedFile = -1;
+size_t loadedSize = 0;
+uint32_t bytesPerSecond = 16000;   // estimated from the MP3 header; used for skip and rewind
+bool playing = false;
+uint32_t resumeByte = 0;        // where to carry on when paused
+int volume = START_VOLUME;
+
+// Kept in RTC memory, which survives the power button's deep sleep,
+// so the card resumes where it was and the volume stays as it was.
+RTC_DATA_ATTR char sleepUID[32] = "";
+RTC_DATA_ATTR int sleepFile = -1;
+RTC_DATA_ATTR uint32_t sleepByte = 0;
+RTC_DATA_ATTR int sleepVolume = -1;
+
+enum Action : uint8_t { PLAY_PAUSE, SKIP_BACK, SKIP_FORWARD, VOLUME_DOWN, VOLUME_UP, POWER };
+const char* ACTION_NAMES[] = { "play/pause", "skip back", "skip forward", "volume down", "volume up", "power" };
+QueueHandle_t buttonEvents;
 
 // ==========================================
 // WIFI
@@ -370,115 +419,333 @@ bool downloadAudio(int fileID, String downloadURL,
 }
 
 // ==========================================
-// PLAY AUDIO
+// AUDIO
 // ==========================================
 
-void playAudio(int fileID) {
+String audioPath(int fileID) {
+  return "/audio_" + String(fileID) + ".mp3";
+}
 
-  String filename = "/audio_" + String(fileID) + ".mp3";
+// Runs on its own task so audio keeps flowing while the main loop
+// polls NFC and handles buttons.
+void audioTask(void*) {
+  for (;;) {
+    xSemaphoreTake(audioLock, portMAX_DELAY);
+
+    if (mp3 && mp3->isRunning() && !mp3->loop()) {
+      // End of the file (or a decode error).
+      mp3->stop();
+      trackEnded = true;
+    }
+
+    xSemaphoreGive(audioLock);
+    vTaskDelay(1);
+  }
+}
+
+// Bytes per second from the first MP3 frame header (after any ID3 tag).
+// Exact for constant bitrate files, close enough for VBR.
+uint32_t estimateBytesPerSecond(File& f) {
+  static const uint16_t MPEG1_L3[]  = {0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320};
+  static const uint16_t MPEG2_L3[]  = {0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160};
+  static uint8_t buf[4096];
+
+  uint32_t offset = 0;
+  f.seek(0);
+
+  if (f.read(buf, 10) == 10 && buf[0] == 'I' && buf[1] == 'D' && buf[2] == '3') {
+    offset = 10 + (((uint32_t)(buf[6] & 0x7F) << 21) | ((uint32_t)(buf[7] & 0x7F) << 14) |
+                   ((uint32_t)(buf[8] & 0x7F) << 7) | (buf[9] & 0x7F));
+  }
+
+  f.seek(offset);
+  int n = f.read(buf, sizeof(buf));
+
+  for (int i = 0; i + 2 < n; i++) {
+    if (buf[i] != 0xFF || (buf[i + 1] & 0xE0) != 0xE0) continue;
+
+    int version = (buf[i + 1] >> 3) & 3;   // 3 = MPEG1, 2 = MPEG2, 0 = MPEG2.5
+    int layer   = (buf[i + 1] >> 1) & 3;   // 1 = Layer III
+    int index   = buf[i + 2] >> 4;
+
+    if (layer != 1 || version == 1 || index == 0 || index == 15) continue;
+
+    uint16_t kbps = version == 3 ? MPEG1_L3[index] : MPEG2_L3[index];
+    return kbps * 125;  // kbit/s to bytes/s
+  }
+
+  Serial.println("Could not read the MP3 bitrate; assuming 128 kbps for skipping.");
+  return 16000;
+}
+
+// Stops whatever is playing and returns the byte position it reached.
+uint32_t stopPlayback() {
+  uint32_t pos = 0;
+
+  xSemaphoreTake(audioLock, portMAX_DELAY);
+
+  if (audioFile && audioFile->isOpen()) {
+    pos = audioFile->getPos();   // read before stop(): stopping closes the source
+  }
+
+  if (mp3) {
+    if (mp3->isRunning()) mp3->stop();
+    delete mp3;
+    mp3 = nullptr;
+  }
+
+  if (audioFile) {
+    delete audioFile;
+    audioFile = nullptr;
+  }
+
+  trackEnded = false;
+  xSemaphoreGive(audioLock);
+
+  playing = false;
+  return pos;
+}
+
+bool startPlayback(int fileID, uint32_t startByte) {
+  stopPlayback();
+
+  String filename = audioPath(fileID);
 
   Serial.println("\nStarting playback...");
   Serial.println(filename);
 
-  // Check the actual file on the SD card
-  if (!SD.exists(filename)) {
-    Serial.println("ERROR: Audio file does not exist!");
-    return;
-  }
+  File f = SD.open(filename, FILE_READ);
 
-  File checkFile = SD.open(filename, FILE_READ);
-
-  if (!checkFile) {
+  if (!f) {
     Serial.println("ERROR: Could not open audio file!");
-    return;
+    return false;
   }
 
-  size_t actualSize = checkFile.size();
+  size_t size = f.size();
+  uint32_t bps = estimateBytesPerSecond(f);
+  f.close();
 
-  Serial.print("Actual file size: ");
-  Serial.println(actualSize);
+  Serial.printf("File size: %u, bitrate: %u kbps, starting at byte %u\n",
+                (unsigned int)size, (unsigned int)(bps / 125), (unsigned int)startByte);
 
-  checkFile.close();
-
-  if (actualSize == 0) {
+  if (size == 0) {
     Serial.println("ERROR: Audio file is empty!");
-    return;
-  }
-  
-  File testFile = SD.open(filename, FILE_READ);
-
-  if (!testFile) {
-    Serial.println("ERROR: Cannot open file for header check");
-    return;
+    return false;
   }
 
-  Serial.print("First 16 bytes: ");
+  if (startByte >= size) startByte = 0;
 
-  for (int i = 0; i < 16; i++) {
-    int b = testFile.read();
-
-    if (b < 0) break;
-
-    if (b < 16) Serial.print("0");
-    Serial.print(b, HEX);
-    Serial.print(" ");
-  }
-
-  Serial.println();
-  testFile.close();
+  xSemaphoreTake(audioLock, portMAX_DELAY);
 
   audioFile = new AudioFileSourceSD(filename.c_str());
+  bool ok = audioFile->isOpen();
 
-  if (!audioFile->isOpen()) {
+  if (!ok) {
     Serial.println("ERROR: AudioFileSourceSD could not open file!");
-    delete audioFile;
-    audioFile = nullptr;
-    return;
+  } else {
+    ok = audioFile->seek(startByte, SEEK_SET);
+    if (!ok) Serial.println("ERROR: Could not seek the audio source!");
   }
 
-  Serial.print("Audio source size: ");
-  Serial.println(audioFile->getSize());
+  if (ok) {
+    mp3 = new AudioGeneratorMP3();
+    ok = mp3->begin(audioFile, audioOutput);
+    Serial.println(ok ? "MP3 decoder started." : "ERROR: Could not start MP3 decoder!");
+  }
 
-  audioOutput = new AudioOutputI2S();
+  if (!ok) {
+    delete mp3;
+    delete audioFile;
+    mp3 = nullptr;
+    audioFile = nullptr;
+  }
 
-  audioOutput->SetPinout(
-    I2S_BCLK,
-    I2S_LRC,
-    I2S_DOUT
-  );
+  xSemaphoreGive(audioLock);
 
-  audioOutput->SetGain(AUDIO_VOLUME);
+  loadedFile = fileID;
+  loadedSize = size;
+  bytesPerSecond = bps;
+  playing = ok;
+  return ok;
+}
 
-  mp3 = new AudioGeneratorMP3();
+void resumePlayback() {
+  uint32_t rewind = REWIND_SECONDS * bytesPerSecond;
+  startPlayback(loadedFile, resumeByte > rewind ? resumeByte - rewind : 0);
+}
 
-  Serial.println("Initialising MP3 decoder...");
+void pausePlayback() {
+  resumeByte = stopPlayback();
+  Serial.printf("Paused at byte %u\n", (unsigned int)resumeByte);
+}
 
-  if (!mp3->begin(audioFile, audioOutput)) {
-    Serial.println("ERROR: Could not start MP3 decoder!");
-  } else {
+void setVolume(int value) {
+  volume = constrain(value, 0, MAX_VOLUME);
 
-    Serial.println("MP3 decoder started.");
+  xSemaphoreTake(audioLock, portMAX_DELAY);
+  audioOutput->SetGain(volume / 100.0f);
+  xSemaphoreGive(audioLock);
 
-    while (mp3->isRunning()) {
-      if (!mp3->loop()) {
-        Serial.println("MP3 decoder loop returned false.");
-        Serial.print("Audio file position: ");
-        Serial.println(audioFile->getPos());
+  Serial.printf("Volume %d%%\n", volume);
+}
 
-        mp3->stop();
+// ==========================================
+// BUTTONS
+// ==========================================
+
+struct Button {
+  int pin;
+  Action action;
+  bool repeat;        // keeps firing while held (volume)
+  uint32_t holdMs;    // fires only after this long held (power); 0 fires on press
+  bool down;
+  bool lastRaw;
+  uint32_t rawChangedAt;
+  uint32_t pressedAt;
+  uint32_t nextRepeat;
+  bool fired;
+};
+
+Button buttons[] = {
+  { BTN_POWER,        POWER,        false, POWER_HOLD_MS },
+  { BTN_PLAY_PAUSE,   PLAY_PAUSE,   false, 0 },
+  { BTN_SKIP_BACK,    SKIP_BACK,    false, 0 },
+  { BTN_SKIP_FORWARD, SKIP_FORWARD, false, 0 },
+  { BTN_VOLUME_DOWN,  VOLUME_DOWN,  true,  0 },
+  { BTN_VOLUME_UP,    VOLUME_UP,    true,  0 },
+};
+
+void sendAction(Action action) {
+  xQueueSend(buttonEvents, &action, 0);
+}
+
+// Polls every 10 ms so short presses aren't missed while the main loop
+// waits on the NFC reader or the network.
+void buttonTask(void*) {
+  for (;;) {
+    uint32_t now = millis();
+
+    for (Button& b : buttons) {
+      bool raw = digitalRead(b.pin) == LOW;
+
+      if (raw != b.lastRaw) {
+        b.lastRaw = raw;
+        b.rawChangedAt = now;
+      }
+
+      if (raw != b.down && now - b.rawChangedAt >= 30) {   // debounced change
+        b.down = raw;
+
+        if (b.down) {
+          b.pressedAt = now;
+          b.nextRepeat = now + 400;
+          if (b.holdMs == 0) sendAction(b.action);
+        } else {
+          b.fired = false;
+        }
+      }
+
+      if (b.down && b.repeat && (int32_t)(now - b.nextRepeat) >= 0) {
+        sendAction(b.action);
+        b.nextRepeat = now + 150;
+      }
+
+      if (b.down && b.holdMs && !b.fired && now - b.pressedAt >= b.holdMs) {
+        b.fired = true;
+        sendAction(b.action);
       }
     }
 
-    Serial.println("Playback finished.");
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+}
+
+void setupButtons() {
+  for (Button& b : buttons) {
+    pinMode(b.pin, INPUT_PULLUP);
+    b.down = b.lastRaw = digitalRead(b.pin) == LOW;
+    // A button already down at boot (the power button that woke us)
+    // must be released before it counts.
+    b.fired = b.down;
   }
 
-  delete mp3;
-  delete audioFile;
-  delete audioOutput;
+  buttonEvents = xQueueCreate(16, sizeof(Action));
+  xTaskCreate(buttonTask, "buttons", 3072, nullptr, 2, nullptr);
+}
 
-  mp3 = nullptr;
-  audioFile = nullptr;
-  audioOutput = nullptr;
+void powerOff() {
+  Serial.println("\nPowering off. Press the power button to wake.");
+
+  if (playing) pausePlayback();
+
+  strlcpy(sleepUID, loadedUID.c_str(), sizeof(sleepUID));
+  sleepFile = loadedFile;
+  sleepByte = resumeByte;
+  sleepVolume = volume;
+
+  while (digitalRead(BTN_POWER) == LOW) delay(10);   // sleeping while held would wake straight away
+  delay(50);
+
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+
+  rtc_gpio_pullup_en((gpio_num_t)BTN_POWER);
+  rtc_gpio_pulldown_dis((gpio_num_t)BTN_POWER);
+  esp_sleep_enable_ext0_wakeup((gpio_num_t)BTN_POWER, 0);
+
+  Serial.flush();
+  esp_deep_sleep_start();
+}
+
+void handleButton(Action action) {
+  Serial.print("Button: ");
+  Serial.println(ACTION_NAMES[action]);
+
+  switch (action) {
+    case VOLUME_UP:
+      setVolume(volume + VOLUME_STEP);
+      break;
+
+    case VOLUME_DOWN:
+      setVolume(volume - VOLUME_STEP);
+      break;
+
+    case PLAY_PAUSE:
+      if (playing) {
+        pausePlayback();
+      } else if (lastUID != "" && lastUID == loadedUID) {
+        resumePlayback();   // also replays a finished track from the start
+      } else {
+        Serial.println("Place a card to play.");
+      }
+      break;
+
+    case SKIP_BACK:
+    case SKIP_FORWARD: {
+      if (!playing) break;
+
+      xSemaphoreTake(audioLock, portMAX_DELAY);
+      uint32_t pos = audioFile ? audioFile->getPos() : 0;
+      xSemaphoreGive(audioLock);
+
+      uint32_t jump = SKIP_SECONDS * bytesPerSecond;
+
+      if (action == SKIP_BACK) {
+        startPlayback(loadedFile, pos > jump ? pos - jump : 0);
+      } else if (pos + jump < loadedSize) {
+        startPlayback(loadedFile, pos + jump);
+      } else {
+        stopPlayback();
+        resumeByte = 0;
+        Serial.println("Skipped past the end.");
+      }
+      break;
+    }
+
+    case POWER:
+      powerOff();
+      break;
+  }
 }
 
 // ==========================================
@@ -493,6 +760,18 @@ void handleCard(String uid) {
 
   Serial.print("UID: ");
   Serial.println(uid);
+
+  // Same card back on the reader: carry on where it stopped.
+  if (uid == loadedUID && loadedFile >= 0) {
+    Serial.println("Resuming.");
+    resumePlayback();
+    return;
+  }
+
+  stopPlayback();
+  loadedUID = "";
+  loadedFile = -1;
+  resumeByte = 0;
 
   int fileID;
   String title;
@@ -525,7 +804,16 @@ void handleCard(String uid) {
     return;
   }
 
-  playAudio(fileID);
+  loadedUID = uid;
+  startPlayback(fileID, 0);
+}
+
+void handleCardRemoved() {
+  Serial.println("\nNFC card removed.");
+
+  if (playing) {
+    pausePlayback();
+  }
 }
 
 // ==========================================
@@ -535,12 +823,23 @@ void handleCard(String uid) {
 void setup() {
 
   Serial.begin(115200);
+  audioLogger = &Serial;
   delay(1500);
 
   Serial.println();
   Serial.println("================================");
   Serial.println("       TAPESTRY PLAYER");
   Serial.println("================================");
+
+  if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0 && sleepVolume >= 0) {
+    Serial.println("Woken by the power button.");
+    loadedUID = sleepUID;
+    loadedFile = sleepFile;
+    resumeByte = sleepByte;
+    volume = sleepVolume;
+  }
+
+  setupButtons();
 
   // Initialise SD card
   Serial.println("\nInitialising SD card...");
@@ -558,6 +857,13 @@ void setup() {
   }
 
   Serial.println("SD card ready!");
+
+  // Initialise audio
+  audioLock = xSemaphoreCreateMutex();
+  audioOutput = new AudioOutputI2S();
+  audioOutput->SetPinout(I2S_BCLK, I2S_LRC, I2S_DOUT);
+  setVolume(volume);
+  xTaskCreatePinnedToCore(audioTask, "audio", 8192, nullptr, 2, nullptr, 0);
 
   // Initialise NFC
   Serial.println("\nInitialising PN532...");
@@ -592,6 +898,18 @@ void setup() {
 
 void loop() {
 
+  Action action;
+
+  while (xQueueReceive(buttonEvents, &action, 0) == pdTRUE) {
+    handleButton(action);
+  }
+
+  if (trackEnded) {
+    stopPlayback();
+    resumeByte = 0;   // play/pause, or the card placed again, starts it over
+    Serial.println("Playback finished.");
+  }
+
   uint8_t uid[7];
   uint8_t uidLength;
 
@@ -599,7 +917,7 @@ void loop() {
     PN532_MIFARE_ISO14443A,
     uid,
     &uidLength,
-    500
+    NFC_TIMEOUT_MS
   );
 
   if (success) {
@@ -622,6 +940,9 @@ void loop() {
     if (uidString != lastUID) {
       lastUID = uidString;
       handleCard(uidString);
+      // Drop presses made while the card was looked up and downloaded,
+      // so they don't all fire at once now.
+      xQueueReset(buttonEvents);
     }
 
   } else {
@@ -630,10 +951,10 @@ void loop() {
 
     // Require multiple missed reads before considering
     // the card removed.
-    if (missedCardReads >= 3 && lastUID != "") {
-      Serial.println("\nNFC card removed.");
+    if (missedCardReads >= CARD_MISSES && lastUID != "") {
       lastUID = "";
       missedCardReads = 0;
+      handleCardRemoved();
     }
   }
 }
