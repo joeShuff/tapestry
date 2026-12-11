@@ -50,11 +50,19 @@ constexpr uint8_t PN532_I2C_ADDRESS = 0x24;
 // back on by itself.
 void rfFieldOff(NfcReader& r) {
   uint8_t cmd[] = { 0x32, 0x01, 0x00 };   // RFConfiguration, item 1 (RF field), off
-  if (r.pn532.sendCommandCheckAck(cmd, sizeof(cmd), NFC_TIMEOUT_MS)) {
-    // Drain the response frame so it can't be mistaken for the next command's ACK.
+  if (!r.pn532.sendCommandCheckAck(cmd, sizeof(cmd), NFC_TIMEOUT_MS)) return;
+
+  // The library only waits for the ACK. Read the reply too, once the PN532
+  // says it's ready (bit 0 of the status byte that starts every I2C read),
+  // so it can't be mistaken for the next command's ACK.
+  uint32_t start = millis();
+  do {
     r.wire->requestFrom(PN532_I2C_ADDRESS, (uint8_t)16);
+    int status = r.wire->available() ? r.wire->read() : 0;
     while (r.wire->available()) r.wire->read();
-  }
+    if (status & 1) return;
+    delay(1);
+  } while (millis() - start < NFC_TIMEOUT_MS);
 }
 
 void setupReaders() {

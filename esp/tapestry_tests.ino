@@ -431,14 +431,7 @@ void audioTask(void*) {
     xSemaphoreTake(audioLock, portMAX_DELAY);
 
     if (mp3 && mp3->isRunning() && !mp3->loop()) {
-      // Also reached at the normal end of a file.
-      Serial.print("MP3 decoder loop returned false. Position before stop: ");
-      Serial.print(audioFile->getPos());
-      Serial.print(" / ");
-      Serial.print(audioFile->getSize());
-      Serial.print(", source still open: ");
-      Serial.println(audioFile->isOpen());
-
+      // End of the file (or a decode error).
       mp3->stop();
       trackEnded = true;
     }
@@ -551,15 +544,6 @@ bool startPlayback(const String& filename, uint32_t startByte) {
   if (!ok) {
     Serial.println("ERROR: AudioFileSourceSD could not open file!");
   } else {
-    // Diagnostic: prove the source can supply data before the decoder starts.
-    uint8_t test[16];
-    audioFile->seek(startByte, SEEK_SET);
-    uint32_t got = audioFile->read(test, sizeof(test));
-
-    Serial.printf("Source read %u bytes:", (unsigned int)got);
-    for (uint32_t i = 0; i < got; i++) Serial.printf(" %02X", test[i]);
-    Serial.println();
-
     ok = audioFile->seek(startByte, SEEK_SET);
     if (!ok) Serial.println("ERROR: Could not seek the audio source!");
   }
@@ -1067,6 +1051,9 @@ void loop() {
       handleCardRemoved();
     } else {
       handleCard(active);
+      // Drop presses made while the card was looked up and downloaded,
+      // so they don't all fire at once now.
+      xQueueReset(buttonEvents);
     }
   }
 

@@ -1,6 +1,5 @@
-// Host test for the two-reader rules in nfc_readers.h. Build from esp/:
-//   g++ -std=gnu++17 -Itests/shim tests/nfc_arbitration_test.cpp -o /tmp/nfc_test && /tmp/nfc_test
-// Builds and runs once with FALLBACK_TO_OTHER_TAG true; add -DFALLBACK=false for the other rule.
+// Host test for the two-reader rules in nfc_readers.h. Run with: bash esp/tests/run.sh
+// (builds it once with FALLBACK_TO_OTHER_TAG true and once with -DFALLBACK=false).
 #include <cassert>
 #include "Wire.h"
 #include "Adafruit_PN532.h"

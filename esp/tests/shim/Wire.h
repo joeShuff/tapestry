@@ -25,10 +25,14 @@ struct String : std::string {
 inline uint32_t fakeNow = 0;
 inline uint32_t millis() { return fakeNow; }
 
+inline void delay(uint32_t ms) { fakeNow += ms; }
+
+// Every read finds the PN532 ready (status byte 1).
 struct TwoWire {
+  int left = 0;
   void begin(int, int) {}
-  uint8_t requestFrom(uint8_t, uint8_t) { return 0; }
-  int available() { return 0; }
-  int read() { return 0; }
+  uint8_t requestFrom(uint8_t, uint8_t n) { left = n; return n; }
+  int available() { return left; }
+  int read() { left--; return 1; }
 };
 inline TwoWire Wire, Wire1;
