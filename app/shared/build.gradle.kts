@@ -14,7 +14,7 @@ kotlin {
         minSdk = libs.versions.android.minSdk.get().toInt()
         // Runs commonTest on the JVM: ./gradlew :shared:testAndroidHostTest
         withHostTestBuilder {}
-        compilerOptions.configure {
+        compilerOptions {
             jvmTarget.set(JvmTarget.JVM_17)
         }
     }
