@@ -11,8 +11,13 @@
 #include <driver/rtc_io.h>
 
 // Wi-Fi credentials live in secrets.h, which git ignores.
-// Copy secrets.example.h to secrets.h and fill it in.
+// Copy secrets.example.h to secrets.h and fill it in. Without it (as in CI)
+// the sketch still builds, with the example's placeholder credentials.
+#if __has_include("secrets.h")
 #include "secrets.h"
+#else
+#include "secrets.example.h"
+#endif
 
 // ==========================================
 // TAPESTRY CONFIGURATION
