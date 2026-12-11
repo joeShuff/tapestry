@@ -1,13 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Placeholder launcher icon: a woven "T". Swap for the final logo from the branding work. -->
+<!-- Tapestry "Tap t" mark (Bedtime), generated from branding/directions/bedtime/symbol-colour.svg.
+     To swap the logo, replace this file and ic_launcher_monochrome.xml; colours live in values/colors.xml. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:fillColor="#B4532A" android:pathData="M30,34h48v10h-48z" />
-    <path android:fillColor="#3F6B5E" android:pathData="M49,34h10v44h-10z" />
-    <path android:fillColor="#B4532A" android:pathData="M49,34h10v10h-10z" />
-    <path android:fillColor="#E0A458" android:pathData="M40,58h28v6h-28z" />
-    <path android:fillColor="#3F6B5E" android:pathData="M49,58h10v6h-10z" />
+    <group android:translateX="20.72" android:translateY="20.72" android:scaleX="0.26" android:scaleY="0.26">
+        <path android:fillColor="#FFF5B83D" android:pathData="M85 74 A19 19 0 1 1 123 74 A19 19 0 1 1 85 74 Z" />
+        <path android:strokeColor="#FFF5B83D" android:strokeWidth="14" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M121.8 40.4 A38 38 0 0 1 141.6 68.7" />
+        <path android:strokeColor="#FFF5B83D" android:strokeWidth="14" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M131.2 22.8 A58 58 0 0 1 161.4 65.9" />
+        <path android:strokeColor="#FFF7F0E3" android:strokeWidth="28" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M104 120 V182 C104 214 124 226 152 226 C168 226 180 220 190 212" />
+        <path android:strokeColor="#FFF5B83D" android:strokeWidth="28" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M52.0 146.0 L53.9 144.6 L55.8 143.2 L57.7 141.8 L59.6 140.5 L61.5 139.3 L63.4 138.1 L65.3 137.1 L67.2 136.2 L69.1 135.4 L71.0 134.8 L72.9 134.4 L74.8 134.1 L76.7 134.0 L78.6 134.1 L80.5 134.3 L82.4 134.7 L84.3 135.2 L86.2 135.9 L88.1 136.8 L90.0 137.8 L91.9 138.9 L93.8 140.1 L95.7 141.4 L97.6 142.7 L99.5 144.1 L101.4 145.5 L103.3 147.0 L105.2 148.4 L107.1 149.8 L109.0 151.1 L110.9 152.4 L112.8 153.5 L114.7 154.6 L116.6 155.5 L118.5 156.3 L120.4 157.0 L122.3 157.5 L124.2 157.8 L126.1 158.0 L128.0 158.0 L129.9 157.8 L131.8 157.5 L133.7 157.0 L135.6 156.3 L137.5 155.5 L139.4 154.5 L141.3 153.5 L143.2 152.3 L145.1 151.0 L147.0 149.7 L148.9 148.3 L150.8 146.9 L152.7 145.5 L154.6 144.0 L156.5 142.7 L158.4 141.3 L160.3 140.0 L162.2 138.8 L164.1 137.7 L166.0 136.8 L167.9 135.9 L169.8 135.2 L171.7 134.7 L173.6 134.3 L175.5 134.1 L177.4 134.0 L179.3 134.1 L181.2 134.4 L183.1 134.9 L185.0 135.5 L186.9 136.2 L188.8 137.1 L190.7 138.2 L192.6 139.3 L194.5 140.6 L196.4 141.9 L198.3 143.2 L200.2 144.6 L202.1 146.1 L204.0 147.5" />
+    </group>
 </vector>

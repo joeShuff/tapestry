@@ -27,9 +27,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,7 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
@@ -282,32 +278,4 @@ private fun PlayerScreen(player: Player, onClose: () -> Unit) {
             PlayerWebView(url = player.url, reloadSignal = reload, onClose = onClose, modifier = Modifier.fillMaxSize())
         }
     }
-}
-
-// Placeholder palette (warm thread colours) until the branding work settles on one.
-private val Light = lightColorScheme(
-    primary = Color(0xFFB4532A),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFFFDBCC),
-    onPrimaryContainer = Color(0xFF3A0B00),
-    secondary = Color(0xFF3F6B5E),
-    secondaryContainer = Color(0xFFD9EDE5),
-    onSecondaryContainer = Color(0xFF0E2A22),
-    background = Color(0xFFFFF8F3),
-    surface = Color(0xFFFFF8F3),
-)
-
-private val Dark = darkColorScheme(
-    primary = Color(0xFFFFB596),
-    onPrimary = Color(0xFF5C1A00),
-    primaryContainer = Color(0xFF8A3A16),
-    onPrimaryContainer = Color(0xFFFFDBCC),
-    secondary = Color(0xFFA6D0C2),
-    secondaryContainer = Color(0xFF26514A),
-    onSecondaryContainer = Color(0xFFD9EDE5),
-)
-
-@Composable
-fun TapestryTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, content = content)
 }

@@ -1,3 +1,4 @@
 <resources>
-    <color name="ic_launcher_background">#FFF8F3</color>
+    <!-- Bedtime palette: Night Indigo behind the mark. -->
+    <color name="ic_launcher_background">#2C2A6B</color>
 </resources>

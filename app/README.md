@@ -60,8 +60,11 @@ Kotlin 2.5.0, Compose Multiplatform 1.13.0, Android Gradle Plugin 9.5.3, Gradle 
 - **Cleartext HTTP** is allowed on Android via `res/xml/network_security_config.xml`, for the same reason.
 - **Setup network has no internet.** When the phone joins a player's `Tapestry-XXXX` network, Android may say the network has no internet and route traffic over mobile data. If the setup page doesn't load, turn mobile data off for a moment, or choose "stay connected" when Android asks.
 
+## Branding
+
+The app uses the Bedtime palette (Night Indigo, Saffron, Oat, Lilac, Ink), the same as the player's web portal. Colours live in one place, `shared/src/commonMain/kotlin/io/github/joeshuff/tapestry/app/Theme.kt`. The Android launcher icon is the "Tap t" mark on Night Indigo: to swap the logo, replace `androidApp/src/main/res/drawable/ic_launcher_foreground.xml` and `ic_launcher_monochrome.xml` (the themed-icon version); the background colour is in `res/values/colors.xml`.
+
 ## Not done yet
 
-- Icons and colours are placeholders until the branding work picks a logo and palette.
 - No app icon for iOS yet (Xcode builds without one).
 - The app doesn't call `/api/info` to confirm a typed address is a Tapestry player; the web page simply won't load if it isn't.
