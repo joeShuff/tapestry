@@ -1,0 +1,426 @@
+# Builds every part of Tapestry and publishes it.
+#
+#   push to develop  -> "edge":   version tag, rolling "edge" prerelease,
+#                                  ghcr.io/<owner>/tapestry-server:edge
+#   push to main     -> "latest": version tag, normal GitHub release,
+#                                  ghcr.io/<owner>/tapestry-server:latest
+#   pull request     -> build and test only, nothing published
+#
+# Versions are date based: yyyy.MM.dd for the first published build of a day,
+# then yyyy.MM.dd_1, yyyy.MM.dd_2, ... Edge and latest share the counter.
+# See .github/scripts/next-version.sh and docs/RELEASES.md.
+name: Build
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  # One group per PR or branch. A shared group would let a develop push cancel
+  # a waiting main release (GitHub keeps only one pending run per group).
+  # Two branches can't take the same version: see "Reserve the version" below.
+  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || format('build-{0}', github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  FQBN: esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi,PartitionScheme=app3M_fat9M_16MB
+  # Pinned: core 4.x (ESP-IDF 6) drops APIs the sketch uses. Empty = newest.
+  ESP32_CORE_VERSION: "3.3.10"
+  FW_ASSET: tapestry-esp32s3
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the version tag
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      code: ${{ steps.v.outputs.code }}
+      channel: ${{ steps.v.outputs.channel }}
+      publish: ${{ steps.v.outputs.publish }}
+      has_firmware: ${{ steps.parts.outputs.firmware }}
+      has_server: ${{ steps.parts.outputs.server }}
+      has_app: ${{ steps.parts.outputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Work out channel and reserve the version
+        id: v
+        run: |
+          case "$GITHUB_REF" in
+            refs/heads/main)    channel=latest ;;
+            refs/heads/develop) channel=edge ;;
+            *)                  channel=none ;;
+          esac
+          if [[ "$channel" != none && "$GITHUB_EVENT_NAME" != pull_request ]]; then
+            publish=true
+            # Pushing a tag that already exists is rejected, so if a run on the
+            # other branch took this version first we fetch and take the next.
+            version=""
+            for attempt in 1 2 3 4 5; do
+              git fetch --quiet --tags --force origin
+              v=$(.github/scripts/next-version.sh)
+              code=$(.github/scripts/next-version.sh --code)
+              if git tag "$v" "$GITHUB_SHA" && git push --quiet origin "refs/tags/$v"; then
+                version=$v
+                break
+              fi
+              git tag -d "$v" > /dev/null 2>&1 || true
+              sleep $((attempt * 3))
+            done
+            [[ -n "$version" ]] || { echo "::error::Could not reserve a version tag"; exit 1; }
+          else
+            publish=false
+            version="dev-${GITHUB_SHA::7}"
+            code=1
+          fi
+          echo "channel=$channel publish=$publish version=$version code=$code"
+          {
+            echo "channel=$channel"
+            echo "publish=$publish"
+            echo "version=$version"
+            echo "code=$code"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: See which parts exist
+        id: parts
+        run: |
+          has() { compgen -G "$1" > /dev/null && echo true || echo false; }
+          echo "firmware=$(has 'esp/*.ino')" >> "$GITHUB_OUTPUT"
+          echo "server=$(has 'server/Dockerfile')" >> "$GITHUB_OUTPUT"
+          echo "app=$(has 'app/gradlew')" >> "$GITHUB_OUTPUT"
+
+      - name: Summary
+        run: |
+          echo "### Tapestry ${{ steps.v.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Channel: \`${{ steps.v.outputs.channel }}\`, publish: \`${{ steps.v.outputs.publish }}\`" >> "$GITHUB_STEP_SUMMARY"
+
+  firmware:
+    needs: version
+    if: needs.version.outputs.has_firmware == 'true'
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      CHANNEL: ${{ needs.version.outputs.channel }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Host tests
+        run: |
+          if [[ -f esp/tests/run.sh ]]; then bash esp/tests/run.sh; else echo "No esp/tests/run.sh"; fi
+
+      - uses: arduino/setup-arduino-cli@v2
+
+      - name: Cache Arduino downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.arduino15/staging
+            ~/.cache/arduino
+          key: arduino-${{ env.ESP32_CORE_VERSION || 'latest' }}-${{ hashFiles('esp/libraries.txt') }}
+          restore-keys: arduino-
+
+      - name: Install ESP32 core
+        run: |
+          arduino-cli config init --overwrite
+          arduino-cli config set board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli config set library.enable_unsafe_install true
+          arduino-cli core update-index
+          core=esp32:esp32
+          [[ -n "$ESP32_CORE_VERSION" ]] && core="esp32:esp32@$ESP32_CORE_VERSION"
+          arduino-cli core install "$core"
+          arduino-cli core list
+
+      - name: Install libraries
+        run: |
+          [[ -f esp/libraries.txt ]] || { echo "No esp/libraries.txt"; exit 0; }
+          arduino-cli lib update-index
+          while IFS= read -r line || [[ -n "$line" ]]; do
+            line="${line%%#*}"; line="$(echo "$line" | xargs)"
+            [[ -z "$line" ]] && continue
+            echo "::group::$line"
+            if [[ "$line" == http*://* ]]; then
+              arduino-cli lib install --git-url "$line"
+            else
+              arduino-cli lib install "$line"
+            fi
+            echo "::endgroup::"
+          done < esp/libraries.txt
+          arduino-cli lib list
+
+      - name: Prebuild hook
+        working-directory: esp
+        run: |
+          if [[ -f web/build.py ]]; then python3 web/build.py --check; fi
+          if [[ -f tools/prebuild.sh ]]; then bash tools/prebuild.sh; fi
+
+      - name: Compile
+        id: compile
+        run: |
+          # arduino-cli wants the main .ino named after its folder, so build
+          # a copy of esp/ in a folder with the right name.
+          ino=$(ls esp/*.ino | head -1)
+          name=$(basename "$ino" .ino)
+          mkdir -p "build/$name" out
+          cp -r esp/. "build/$name/"
+          # Single quotes keep the inner double quotes, so each define is a
+          # C string literal.
+          flags="'-DTAPESTRY_FW_VERSION=\"$VERSION\"' '-DTAPESTRY_VERSION=\"$VERSION\"'"
+          arduino-cli compile --fqbn "$FQBN" \
+            --build-property "compiler.cpp.extra_flags=$flags" \
+            --output-dir out --warnings default "build/$name"
+          ls -la out
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Package images
+        run: |
+          name=${{ steps.compile.outputs.name }}
+          mkdir -p dist
+          cp "out/$name.ino.bin" "dist/$FW_ASSET.bin"
+          if [[ -f "out/$name.ino.merged.bin" ]]; then
+            cp "out/$name.ino.merged.bin" "dist/$FW_ASSET.factory.bin"
+          else
+            pip install --quiet esptool
+            boot_app0=$(find ~/.arduino15/packages/esp32/hardware/esp32 -name boot_app0.bin | head -1)
+            python -m esptool --chip esp32s3 merge_bin -o "dist/$FW_ASSET.factory.bin" \
+              --flash_mode dio --flash_size 16MB \
+              0x0 "out/$name.ino.bootloader.bin" \
+              0x8000 "out/$name.ino.partitions.bin" \
+              0xe000 "$boot_app0" \
+              0x10000 "out/$name.ino.bin"
+          fi
+          # Check the version really went into the image.
+          if ! grep -qaF "$VERSION" "dist/$FW_ASSET.bin"; then
+            echo "::warning::Version string $VERSION not found in the firmware image (is TAPESTRY_FW_VERSION used?)"
+          fi
+          ls -la dist
+
+      - name: Write manifest
+        env:
+          # Only published builds are signed, so a signature means "released".
+          FIRMWARE_SIGNING_KEY: ${{ needs.version.outputs.publish == 'true' && secrets.FIRMWARE_SIGNING_KEY || '' }}
+        run: |
+          base="https://github.com/${GITHUB_REPOSITORY}/releases/download"
+          case "$CHANNEL" in
+            edge)   url="$base/edge/$FW_ASSET.bin" ;;
+            latest) url="$base/$VERSION/$FW_ASSET.bin" ;;
+            *)      url="" ;;
+          esac
+          if [[ -f esp/tools/sign_firmware.py ]]; then
+            python esp/tools/sign_firmware.py --bin "dist/$FW_ASSET.bin" \
+              --version "$VERSION" --channel "$CHANNEL" --url "$url" --out dist/manifest.json
+          else
+            python .github/scripts/write_manifest.py "dist/$FW_ASSET.bin" "$VERSION" "$CHANNEL" "$url" dist/manifest.json
+          fi
+          cat dist/manifest.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: dist/*
+          if-no-files-found: error
+
+  server:
+    needs: version
+    if: needs.version.outputs.has_server == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      CHANNEL: ${{ needs.version.outputs.channel }}
+      PUBLISH: ${{ needs.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Test
+        run: |
+          if [[ -f pytest.ini ]]; then
+            # Root pytest.ini lists the player and server tests; it only
+            # applies when pytest starts from the repository root.
+            pip install -r requirements-dev.txt
+            pytest -q
+          else
+            cd server
+            pip install -r requirements.txt
+            if [[ -d tests ]]; then
+              pip install pytest httpx
+              pytest -q
+            else
+              python -c "from app.main import create_app; create_app()"
+            fi
+          fi
+
+      - name: Image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/tapestry-server" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        if: env.PUBLISH == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: server
+          platforms: linux/amd64,linux/arm64
+          build-args: TAPESTRY_VERSION=${{ env.VERSION }}
+          push: ${{ env.PUBLISH == 'true' }}
+          tags: |
+            ${{ env.IMAGE }}:${{ env.VERSION }}
+            ${{ env.IMAGE }}:${{ env.PUBLISH == 'true' && env.CHANNEL || 'pr' }}
+          labels: |
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  app:
+    needs: version
+    if: needs.version.outputs.has_app == 'true'
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      CODE: ${{ needs.version.outputs.code }}
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+        with:
+          # The default also asks for "tools", which current SDK repositories
+          # no longer have, and the step fails.
+          packages: platform-tools
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Test shared code
+        working-directory: app
+        run: |
+          chmod +x gradlew
+          ./gradlew :shared:testAndroidHostTest
+
+      - name: Build APK
+        working-directory: app
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          props="-PappVersionName=$VERSION -PappVersionCode=$CODE"
+          mkdir -p ../dist
+          if [[ -n "$KEYSTORE_B64" ]]; then
+            ./gradlew :androidApp:assembleRelease $props
+            apk=$(ls androidApp/build/outputs/apk/release/*.apk | head -1)
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            "$bt/zipalign" -p -f 4 "$apk" "$RUNNER_TEMP/aligned.apk"
+            "$bt/apksigner" sign --ks "$RUNNER_TEMP/release.jks" \
+              --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+              --ks-key-alias "$ANDROID_KEY_ALIAS" \
+              --key-pass env:ANDROID_KEY_PASSWORD \
+              --out ../dist/tapestry-android.apk "$RUNNER_TEMP/aligned.apk"
+          else
+            echo "::notice::No ANDROID_KEYSTORE_BASE64 secret, shipping the debug-signed APK"
+            ./gradlew :androidApp:assembleDebug $props
+            cp "$(ls androidApp/build/outputs/apk/debug/*.apk | head -1)" ../dist/tapestry-android.apk
+          fi
+          ls -la ../dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: [version, firmware, server, app]
+    if: >-
+      always() && !cancelled() &&
+      needs.version.outputs.publish == 'true' &&
+      !contains(needs.*.result, 'failure')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      CHANNEL: ${{ needs.version.outputs.channel }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Release notes
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/tapestry-server"
+          {
+            echo "Tapestry **$VERSION** ($CHANNEL), built from \`${GITHUB_SHA::7}\` on \`${GITHUB_REF_NAME}\`."
+            echo
+            echo "| File | What it is |"
+            echo "|---|---|"
+            if [[ -f dist/$FW_ASSET.bin ]]; then echo "| \`$FW_ASSET.bin\` | Player firmware, used by OTA updates |"; fi
+            if [[ -f dist/$FW_ASSET.factory.bin ]]; then echo "| \`$FW_ASSET.factory.bin\` | Full flash image for a first USB flash at 0x0 |"; fi
+            if [[ -f dist/manifest.json ]]; then echo "| \`manifest.json\` | OTA manifest (version, url, size, sha256) |"; fi
+            if [[ -f dist/tapestry-android.apk ]]; then echo "| \`tapestry-android.apk\` | Android app |"; fi
+            echo
+            echo "Server image: \`$image:$VERSION\` (also \`:$CHANNEL\`)"
+          } > notes.md
+          cat notes.md
+          ls -la dist
+
+      - name: Publish latest release
+        if: env.CHANNEL == 'latest'
+        run: |
+          gh release create "$VERSION" dist/* \
+            --verify-tag --title "Tapestry $VERSION" \
+            --notes-file notes.md --generate-notes --latest
+
+      - name: Publish rolling edge prerelease
+        if: env.CHANNEL == 'edge'
+        run: |
+          git tag -f edge "$GITHUB_SHA"
+          git push -f origin refs/tags/edge
+          if gh release view edge > /dev/null 2>&1; then
+            gh release edit edge --prerelease --latest=false \
+              --title "Edge $VERSION" --notes-file notes.md
+            gh release upload edge dist/* --clobber
+          else
+            gh release create edge dist/* --prerelease --latest=false \
+              --title "Edge $VERSION" --notes-file notes.md
+          fi
