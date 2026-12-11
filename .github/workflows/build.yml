@@ -111,6 +111,10 @@ jobs:
         with:
           node-version: "20"
 
+      - name: Host tests
+        run: |
+          if [[ -f esp/tests/run.sh ]]; then bash esp/tests/run.sh; else echo "No esp/tests/run.sh"; fi
+
       - uses: arduino/setup-arduino-cli@v2
 
       - name: Cache Arduino downloads
