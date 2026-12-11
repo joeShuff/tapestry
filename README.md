@@ -26,6 +26,10 @@ An open source, fully local alternative to Yoto and Tonies. Tap an NFC card or f
 
 **Player** (ESP32-S3): parts, pin map, wiring diagram and power plan are in `esp/HARDWARE.md`; the sketch is `esp/tapestry_tests.ino`.
 
+## Builds and releases
+
+All work branches from and merges into `develop`, which publishes **edge** builds. Merging `develop` into `main` publishes a **latest** release. Versions are dates (`2026.12.10`, then `2026.12.10_1`, ...). See `docs/RELEASES.md`.
+
 ## Status
 
 Early prototype. The wiring, player and server have not yet been run together on real hardware.
