@@ -6,3 +6,5 @@ server/data/
 .idea/
 
 esp/secrets.h
+__pycache__/
+.pytest_cache/

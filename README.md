@@ -30,6 +30,14 @@ An open source, fully local alternative to Yoto and Tonies. Tap an NFC card or f
 ## Builds and releases
 
 All work branches from and merges into `develop`, which publishes **edge** builds. Merging `develop` into `main` publishes a **latest** release. Versions are dates (`2026.12.10`, then `2026.12.10_1`, ...). See `docs/RELEASES.md`.
+## Tests
+
+From the repository root:
+
+    pip install -r requirements-dev.txt
+    pytest
+
+Player tests cover card tracking (removing a card saves its place, putting it back resumes) and the offline cache. Server tests cover the API the player calls. No hardware, mpv or running server needed.
 
 ## Status
 
