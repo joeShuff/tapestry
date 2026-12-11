@@ -111,6 +111,7 @@ struct Bookmark {
   String uid;
   String path;
   uint32_t pos;
+  size_t size;       // of the audio file, to spot a replaced file
   uint32_t usedAt;
 };
 Bookmark bookmarks[BOOKMARKS];
@@ -120,6 +121,7 @@ Bookmark bookmarks[BOOKMARKS];
 RTC_DATA_ATTR char sleepUID[32] = "";
 RTC_DATA_ATTR char sleepPath[48] = "";
 RTC_DATA_ATTR uint32_t sleepByte = 0;
+RTC_DATA_ATTR uint32_t sleepSize = 0;
 RTC_DATA_ATTR int sleepVolume = -1;
 
 enum Action : uint8_t { PLAY_PAUSE, SKIP_BACK, SKIP_FORWARD, VOLUME_DOWN, VOLUME_UP, POWER };
@@ -563,7 +565,7 @@ bool startPlayback(const String& filename, uint32_t startByte) {
 
   xSemaphoreGive(audioLock);
 
-  if (loadedPath != filename) loadedPath = filename;
+  loadedPath = filename;
   loadedSize = size;
   bytesPerSecond = bps;
   playing = ok;
@@ -682,6 +684,7 @@ void powerOff() {
   strlcpy(sleepUID, loadedUID.c_str(), sizeof(sleepUID));
   strlcpy(sleepPath, loadedPath.c_str(), sizeof(sleepPath));
   sleepByte = resumeByte;
+  sleepSize = loadedSize;
   sleepVolume = volume;
 
   while (digitalRead(BTN_POWER) == LOW) delay(10);   // sleeping while held would wake straight away
@@ -764,20 +767,40 @@ void saveBookmark() {
     if (b.usedAt < slot->usedAt) slot = &b;   // otherwise reuse the oldest
   }
 
-  *slot = { loadedUID, loadedPath, resumeByte, millis() };
+  *slot = { loadedUID, loadedPath, resumeByte, loadedSize, millis() };
 }
 
-bool takeBookmark(const String& uid, String& path, uint32_t& pos) {
+bool takeBookmark(const String& uid, String& path, uint32_t& pos, size_t& size) {
   for (Bookmark& b : bookmarks) {
     if (b.uid != "" && b.uid == uid) {
       path = b.path;
       pos = b.pos;
+      size = b.size;
       b.uid = "";
       return true;
     }
   }
 
   return false;
+}
+
+// In local mode a paused or bookmarked tag only resumes if the portal hasn't
+// since deleted, replaced or reassigned its audio. Also refreshes the title
+// the portal shows. Server mode resumes as before (it may be offline).
+bool canResume(const String& uid, const String& path, size_t size) {
+  if (Settings::source() != AudioSource::Local) return true;
+
+  LibraryFile file;
+  String label;
+
+  if (!Library::findCard(uid, file, label) || Library::audioPath(file.id) != path || file.size != size) {
+    Serial.println("Its audio changed in the portal, so it starts afresh.");
+    return false;
+  }
+
+  loadedTitle = label.length() ? label : file.title;
+  loadedLibraryId = file.id;
+  return true;
 }
 
 void handleCard(String uid) {
@@ -798,9 +821,12 @@ void handleCard(String uid) {
 
   // Same card back on the reader: carry on where it stopped.
   if (uid == loadedUID && loadedPath != "") {
-    Serial.println("Resuming.");
-    resumePlayback();
-    return;
+    if (canResume(uid, loadedPath, loadedSize)) {
+      Serial.println("Resuming.");
+      resumePlayback();
+      return;
+    }
+    loadedUID = "";   // stale: don't bookmark it, look the card up again below
   }
 
   // Switching tags: remember where this one was.
@@ -811,8 +837,9 @@ void handleCard(String uid) {
   // carries on where it stopped.
   String path;
   uint32_t pos;
+  size_t size;
 
-  if (takeBookmark(uid, path, pos)) {
+  if (takeBookmark(uid, path, pos, size) && canResume(uid, path, size)) {
     Serial.println("Resuming from bookmark.");
     loadedUID = uid;
     loadedPath = path;
@@ -889,7 +916,8 @@ void handleCard(String uid) {
 void handleCardRemoved() {
   Serial.println("\nNFC card removed.");
 
-  if (playing) {
+  // Audio started from the portal isn't tied to a card, so it keeps playing.
+  if (playing && loadedUID != "") {
     pausePlayback();
   }
 }
@@ -917,6 +945,7 @@ void setup() {
     loadedUID = sleepUID;
     loadedPath = sleepPath;
     resumeByte = sleepByte;
+    loadedSize = sleepSize;
     volume = sleepVolume;
   }
 

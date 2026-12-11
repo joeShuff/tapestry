@@ -35,6 +35,12 @@ class AsyncWebServer;
 // their own .cpp file. It runs before the server starts; the default does nothing.
 void portalRegisterExtraRoutes(AsyncWebServer& server);
 
+// True for a request that changes something and comes from another web site
+// (its Origin header names a different host). Refuse those, so a page open
+// on a phone on the same Wi-Fi can't drive the player.
+class AsyncWebServerRequest;
+bool portalForeignOrigin(AsyncWebServerRequest* req);
+
 // Set by other modules to stop cards and the portal from starting playback
 // (true while a firmware update is being written).
 extern volatile bool portalPlaybackBlocked;

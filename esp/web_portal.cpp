@@ -15,6 +15,11 @@
 __attribute__((weak)) void portalRegisterExtraRoutes(AsyncWebServer&) {}
 volatile bool portalPlaybackBlocked = false;
 
+bool portalForeignOrigin(AsyncWebServerRequest* req) {
+  if (req->method() == HTTP_GET || !req->hasHeader("Origin")) return false;   // curl and the app send none
+  return req->getHeader("Origin")->value() != "http://" + req->host();
+}
+
 namespace {
 
 AsyncWebServer server(80);
@@ -274,7 +279,7 @@ bool isUploadRoute(AsyncWebServerRequest* req) {
 void onUpload(AsyncWebServerRequest* req, const String& filename, size_t index,
               uint8_t* data, size_t len, bool final) {
   if (index == 0) {
-    if (!isUploadRoute(req)) return;
+    if (!isUploadRoute(req) || portalForeignOrigin(req)) return;
 
     if (up.owner && up.owner != req) {
       if (millis() - up.lastData < 30000) return;   // another upload is running; handled in onRequest
@@ -676,6 +681,7 @@ void onApi(AsyncWebServerRequest* req) {
   auto m = req->method();
 
   if (n == 0) return sendError(req, 404, "Not found.");
+  if (portalForeignOrigin(req)) return sendError(req, 403, "Requests from other web sites aren't allowed.");
 
   // A failed or unexpected upload must not leave the next one locked out.
   if (up.owner == req && !isUploadRoute(req)) resetUpload(true);
