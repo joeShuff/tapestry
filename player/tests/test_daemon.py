@@ -2,7 +2,12 @@
 from tapestry_player import daemon as daemon_mod
 from tapestry_player.daemon import REWIND
 from tapestry_player.library import Refresh
-from tapestry_player.state import PositionStore
+from tapestry_player.readers import PRESENT, Event
+
+
+class NoCards:
+    def events(self):
+        return iter(())
 
 
 def test_cached_card_plays_from_start(h, audio):
@@ -72,26 +77,26 @@ def test_swapping_cards_saves_old_and_resumes_new(h, audio):
     assert h.player.last_play == ("play", a, 30.0 - REWIND)
 
 
-def test_position_survives_restart(h, audio, tmp_path):
+def test_position_survives_restart(h, audio, new_harness):
     a = audio("a.mp3")
     h.library.cache["A"] = a
     h.present("A")
     h.player.pos = 75.5
     h.remove()
     # A fresh daemon (new process) reading the same positions file picks up where we left off.
-    h2_positions = PositionStore(tmp_path / "positions.json")
-    assert h2_positions.get("A") == 75.5
-    h.daemon.positions = h2_positions
-    h.daemon.loaded = None
-    h.present("A")
-    assert h.player.last_play == ("play", a, 75.5 - REWIND)
+    h2 = new_harness()
+    h2.library.cache["A"] = a
+    h2.present("A")
+    assert h2.player.last_play == ("play", a, 75.5 - REWIND)
 
 
 def test_quitting_saves_position(h, audio):
     h.library.cache["A"] = audio("a.mp3")
-    h.present("A")
     h.player.pos = 12.0
-    h.daemon._remember()  # what run() does on quit
+    h.daemon.events.put(Event(PRESENT, "A"))
+    h.daemon.reader = NoCards()  # its events run out at once, so run() quits after the card
+    h.daemon.run()
+    assert h.player.last_play[0] == "play"
     assert h.positions.get("A") == 12.0
 
 

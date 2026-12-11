@@ -93,6 +93,12 @@ def h(tmp_path):
 
 
 @pytest.fixture
+def new_harness(tmp_path):
+    """Another daemon on the same files, as after a restart."""
+    return lambda: Harness(tmp_path)
+
+
+@pytest.fixture
 def audio(tmp_path):
     """Make a real file to stand in for cached audio (the daemon checks it exists on resume)."""
     def make(name):
