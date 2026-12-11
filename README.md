@@ -1,4 +1,11 @@
-# Tapestry
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-reversed.svg">
+    <img src="docs/brand/lockup-colour.svg" alt="Tapestry" height="72">
+  </picture>
+</h1>
+
+**Tap a story.**
 
 An open source, fully local alternative to Yoto and Tonies. Tap an NFC card or figure on a small player and it plays a story. You own the audio, the card mappings and all the data, and nothing goes through a cloud service. That also means you can add stories in any language, including Dutch.
 
@@ -30,3 +37,7 @@ All work branches from and merges into `develop`, which publishes **edge** build
 ## Status
 
 Early prototype. The wiring, player and server have not yet been run together on real hardware.
+
+## Brand
+
+Tapestry uses the "Bedtime" palette: Night Indigo `#2C2A6B`, Saffron `#F5B83D`, Oat `#F7F0E3`, Lilac `#B9B1F2` and Ink `#1C1B33`, with Fraunces for headings and Nunito for body text (both SIL OFL). The logo files are in `docs/brand/`; the mark is still being finalised, so swap those files to change it here.
