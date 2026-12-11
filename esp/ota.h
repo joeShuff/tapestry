@@ -55,8 +55,6 @@ String otaChannel();                   // "latest" (default), "edge" or "off"
 void   otaSetChannel(const String& channel);
 bool   otaAutoInstall();               // default true
 void   otaSetAutoInstall(bool on);
-bool   otaAllowUnsigned();             // manual uploads only; default false
-void   otaSetAllowUnsigned(bool on);
 String otaManifestUrl();               // channel URL unless a custom one is set
 void   otaSetCustomManifestUrl(const String& url);   // "" = use the channel's
 
@@ -64,11 +62,12 @@ void   otaSetCustomManifestUrl(const String& url);   // "" = use the channel's
 bool otaCheckNow();
 bool otaInstallAvailable();
 
-// {"current","channel","auto","state","progress","available","latest","error","rolled_back"}
+// {"current","channel","auto","signed_only","manifest","state","progress","available","latest","error","rolled_back"}
 void otaStatusJson(String& out);
 
 // Upload from the browser, in chunks. manifestJson is the release's
-// manifest.json (for its sha256 and sig); pass nullptr for an unsigned image.
+// manifest.json (for its sha256 and sig). An image without one is accepted
+// only while no public key is built in (see ota_pubkey.h).
 bool otaUploadBegin(size_t size);      // size 0 = unknown
 bool otaUploadWrite(const uint8_t* data, size_t len);
 bool otaUploadEnd(const char* manifestJson, String& error);   // reboots on success

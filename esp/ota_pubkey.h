@@ -6,7 +6,7 @@
 // manifest's SHA-256 but carry no signature, and says so on the serial log.
 // Once a key is set here, every pulled update and every uploaded image must
 // be signed with the matching private key (the FIRMWARE_SIGNING_KEY secret
-// in CI), unless "allow unsigned uploads" is turned on for manual uploads.
+// in CI). Unsigned firmware then only goes on over USB.
 //
 // Make a key pair once (see esp/OTA.md):
 //   openssl ecparam -name prime256v1 -genkey -noout -out tapestry-fw-signing.pem

@@ -6,7 +6,11 @@
 //   POST /api/ota/check      look for an update now
 //   POST /api/ota/install    install the available update now
 //   POST /api/ota/settings   form fields, all optional: channel=latest|edge|off,
-//                            auto=0|1, allow_unsigned=0|1, manifest_url=<url or empty>
+//                            auto=0|1, manifest_url=<url or empty>
+//
+// Every POST from a page on another site is refused (portalForeignOrigin):
+// forms and multipart uploads are "simple" requests that a browser sends
+// cross-site without asking first.
 //   POST /api/ota/upload     multipart: the .bin, plus the release's manifest.json
 //                            (as a second file, or a text field named "manifest")
 
@@ -32,6 +36,12 @@ static void sendResult(AsyncWebServerRequest* req, bool ok, const String& error 
   req->send(ok ? 200 : 400, "application/json", body);
 }
 
+static bool refuseForeign(AsyncWebServerRequest* req) {
+  if (!portalForeignOrigin(req)) return false;
+  sendResult(req, false, "requests from other web sites aren't allowed");
+  return true;
+}
+
 static bool flag(AsyncWebServerRequest* req, const char* name) {
   String v = req->getParam(name, true)->value();
   return v == "1" || v == "true" || v == "on";
@@ -45,14 +55,17 @@ void portalRegisterExtraRoutes(AsyncWebServer& server) {
   });
 
   server.on("/api/ota/check", HTTP_POST, [](AsyncWebServerRequest* req) {
+    if (refuseForeign(req)) return;
     sendResult(req, otaCheckNow(), "an update job is already running");
   });
 
   server.on("/api/ota/install", HTTP_POST, [](AsyncWebServerRequest* req) {
+    if (refuseForeign(req)) return;
     sendResult(req, otaInstallAvailable(), "an update job is already running");
   });
 
   server.on("/api/ota/settings", HTTP_POST, [](AsyncWebServerRequest* req) {
+    if (refuseForeign(req)) return;
     if (req->hasParam("channel", true)) {
       String c = req->getParam("channel", true)->value();
       if (c != "latest" && c != "edge" && c != "off") {
@@ -62,7 +75,6 @@ void portalRegisterExtraRoutes(AsyncWebServer& server) {
       otaSetChannel(c);
     }
     if (req->hasParam("auto", true)) otaSetAutoInstall(flag(req, "auto"));
-    if (req->hasParam("allow_unsigned", true)) otaSetAllowUnsigned(flag(req, "allow_unsigned"));
     if (req->hasParam("manifest_url", true)) otaSetCustomManifestUrl(req->getParam("manifest_url", true)->value());
     String body;
     otaStatusJson(body);
@@ -74,6 +86,10 @@ void portalRegisterExtraRoutes(AsyncWebServer& server) {
     [](AsyncWebServerRequest* req) {
       bool mine = req == uploadRequest;
       uploadRequest = nullptr;
+      if (refuseForeign(req)) {
+        if (mine) otaUploadAbort();
+        return;
+      }
       if (!mine || !uploadStarted) {
         if (mine) otaUploadAbort();
         sendResult(req, false, mine && uploadError.length() ? uploadError : "no firmware file in the upload");
@@ -91,6 +107,7 @@ void portalRegisterExtraRoutes(AsyncWebServer& server) {
       sendResult(req, ok, err);   // on success the player reboots a moment later
     },
     [](AsyncWebServerRequest* req, const String& filename, size_t index, uint8_t* data, size_t len, bool final) {
+      if (portalForeignOrigin(req)) return;   // not one byte goes to flash
       if (req != uploadRequest) {   // first chunk of a new request
         uploadRequest = req;
         uploadError = "";

@@ -30,7 +30,9 @@ Because the signature carries the trust, HTTPS is used for transport only and do
 
 ## Setting up signing (once)
 
-Until a public key is in `ota_pubkey.h`, players accept images whose SHA-256 matches the manifest but that carry no signature, and log that they did.
+Until a public key is in `ota_pubkey.h`, players accept images whose SHA-256 matches the manifest but that carry no signature, and portal uploads with no manifest at all, and log that they did. Once a key is built in, every image needs a valid signature; there is deliberately no setting to turn that off, because the portal has no login and anyone on the Wi-Fi could flip it. Flash your own unsigned builds over USB.
+
+OTA requests from a page on another web site (an `Origin` header that isn't the player) are refused, so a web page open on a phone can't push firmware to the player.
 
 1. Make a key pair on your own computer:
    ```
@@ -54,10 +56,9 @@ Kept in NVS (namespace `ota`), changed with `POST /api/ota/settings`:
 |---|---|---|
 | `channel` | `latest`, `edge`, `off` | `latest` |
 | `auto` | `0` / `1` | `1` |
-| `allow_unsigned` | `0` / `1` (manual uploads only) | `0` |
 | `manifest_url` | any http(s) URL, empty for the channel's | empty |
 
-`GET /api/ota` returns `{"current","channel","auto","allow_unsigned","signed_only","manifest","state","progress","available","latest","error","rolled_back"}`.
+`GET /api/ota` returns `{"current","channel","auto","signed_only","manifest","state","progress","available","latest","error","rolled_back"}`.
 
 ## Versions
 

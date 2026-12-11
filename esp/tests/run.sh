@@ -12,3 +12,9 @@ for fallback in true false; do
     tests/nfc_arbitration_test.cpp -o "$out/nfc_test_$fallback"
   "$out/nfc_test_$fallback" | tail -n 1
 done
+
+# OTA: version ordering, and the signer (tools/sign_firmware.py) and the
+# firmware (ota_util.h) agreeing on the signed bytes. If they drift, every
+# signed update is refused in the field.
+echo "== OTA version and signing tests"
+bash tools/test_signing.sh

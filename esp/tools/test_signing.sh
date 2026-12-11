@@ -4,7 +4,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-g++ -std=c++17 -I "$here/.." "$here/test_ota_util.cpp" -o "$tmp/t"
+g++ -std=gnu++17 -Wall -Wextra -Werror -I "$here/.." "$here/test_ota_util.cpp" -o "$tmp/t"
 "$tmp/t"
 openssl ecparam -name prime256v1 -genkey -noout -out "$tmp/key.pem" 2>/dev/null
 openssl ec -in "$tmp/key.pem" -pubout -out "$tmp/pub.pem" 2>/dev/null

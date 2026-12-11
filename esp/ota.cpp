@@ -144,7 +144,6 @@ int otaCompareVersions(const char* a, const char* b) { return otaCompareVersions
 static String channel = "latest";
 static String customUrl;
 static bool autoInstall = true;
-static bool allowUnsigned = false;
 
 static void forgetAvailable() {
   xSemaphoreTake(lock, portMAX_DELAY);
@@ -156,9 +155,7 @@ static void forgetAvailable() {
 
 String otaChannel() { return channel; }
 bool otaAutoInstall() { return autoInstall; }
-bool otaAllowUnsigned() { return allowUnsigned; }
 void otaSetAutoInstall(bool on) { autoInstall = on; prefs.putBool("auto", on); }
-void otaSetAllowUnsigned(bool on) { allowUnsigned = on; prefs.putBool("unsigned", on); }
 
 void otaSetCustomManifestUrl(const String& url) {
   customUrl = url;
@@ -449,7 +446,6 @@ void otaSetup() {
   channel = prefs.getString("channel", "latest");
   customUrl = prefs.getString("url", "");
   autoInstall = prefs.getBool("auto", true);
-  allowUnsigned = prefs.getBool("unsigned", false);
 
   // An image we installed that isn't the one running now never became
   // healthy: remember it so we don't keep installing it.
@@ -500,7 +496,6 @@ void otaStatusJson(String& out) {
   doc["current"] = otaVersion();
   doc["channel"] = otaChannel();
   doc["auto"] = otaAutoInstall();
-  doc["allow_unsigned"] = otaAllowUnsigned();
   doc["signed_only"] = haveKey();
   doc["manifest"] = otaManifestUrl();
   doc["state"] = names[state];
@@ -572,11 +567,13 @@ bool otaUploadEnd(const char* manifestJson, String& error) {
     if (ok && m.sha256 != hex) { error = "file doesn't match the manifest"; ok = false; }
     if (ok && m.size && m.size != uploadWritten) { error = "file size doesn't match the manifest"; ok = false; }
     if (ok) ok = verifySignature(m, error);
-  } else if (!haveKey() || otaAllowUnsigned()) {
-    Serial.println("OTA: installing an unsigned upload");
+  } else if (!haveKey()) {
+    // Developer builds with no key: anything goes. Once a key is built in,
+    // unsigned firmware can only go on over USB.
+    Serial.println("OTA: installing an unsigned upload (no signing key built in)");
     ok = true;
   } else {
-    error = "unsigned firmware: add the release's manifest.json, or allow unsigned uploads";
+    error = "unsigned firmware: add the release's manifest.json, or flash it over USB";
     ok = false;
   }
 
