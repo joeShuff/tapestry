@@ -762,6 +762,14 @@ bool isOurHost(AsyncWebServerRequest* req) {
 void startServer() {
   server.on("/", HTTP_GET, servePortal);
   server.on("/index.html", HTTP_GET, servePortal);
+  for (const PortalAsset& a : PORTAL_EXTRAS) {   // logo, favicon, manifest
+    server.on(a.path, HTTP_GET, [&a](AsyncWebServerRequest* req) {
+      AsyncWebServerResponse* res = req->beginResponse(200, a.type, a.data, a.len);
+      res->addHeader("Content-Encoding", "gzip");
+      res->addHeader("Cache-Control", "max-age=86400");
+      req->send(res);
+    });
+  }
   server.on("/api/info", HTTP_GET, apiInfo);   // short path the phone app probes
   portalRegisterExtraRoutes(server);   // e.g. /api/ota from ota_routes.cpp
   server.on("/api/v1/*", HTTP_ANY, onApi, onUpload, collectBody);
