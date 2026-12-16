@@ -1,0 +1,11 @@
+/* Tapestry brand tokens: Bedtime palette.
+   Fonts: Fraunces (headings) and Nunito (body, UI and wordmark), both SIL Open Font License. */
+:root {
+  --tapestry-indigo: #2C2A6B;  /* primary: logo, headers, the player */
+  --tapestry-saffron: #F5B83D; /* accent: the thread, highlights, play button */
+  --tapestry-oat: #F7F0E3;     /* paper: backgrounds, cards */
+  --tapestry-lilac: #B9B1F2;   /* soft: illustration, selected states */
+  --tapestry-ink: #1C1B33;     /* text */
+  --tapestry-font-head: 'Fraunces', Georgia, serif;
+  --tapestry-font-body: 'Nunito', system-ui, sans-serif;
+}
