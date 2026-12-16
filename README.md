@@ -1,4 +1,11 @@
-# Tapestry
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="branding/logo/tapestry-lockup-reversed.svg">
+    <img src="branding/logo/tapestry-lockup-colour.svg" alt="Tapestry" width="420">
+  </picture>
+</p>
+
+<p align="center"><b>Tap a story.</b><br>An open source, self-hosted NFC story player for kids.</p>
 
 An open source, fully local alternative to Yoto and Tonies. Tap an NFC card or figure on a small player and it plays a story. You own the audio, the card mappings and all the data, and nothing goes through a cloud service. That also means you can add stories in any language, including Dutch.
 
@@ -39,3 +46,7 @@ Server tests cover the API the player calls. No hardware or running server neede
 ## Status
 
 Early prototype. The wiring, player and server have not yet been run together on real hardware.
+
+## Brand
+
+The name comes from "tap a story": tap a card or a figure and hear a story. The logo is an open storybook with one thread woven through it. Logo files, app icons, colours (`#2C2A6B` Night Indigo, `#F5B83D` Saffron, `#F7F0E3` Oat) and fonts are in [`branding/`](branding/README.md).
