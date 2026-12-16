@@ -1,0 +1,9 @@
+{
+  "name": "Tapestry",
+  "short_name": "Tapestry",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#2C2A6B",
+  "background_color": "#F7F0E3",
+  "icons": [{"src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml"}]
+}
