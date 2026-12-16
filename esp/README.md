@@ -25,7 +25,7 @@ The player serves its own portal, so no separate server is needed:
 
 Everything lives on the SD card under `/tapestry/`: `library.json` (files and card mappings), `audio/<id>.mp3`, and `cache/` for server audio. Settings (Wi-Fi, name, audio source) are kept in the ESP32's flash (NVS), so they survive an SD card swap.
 
-The page itself is `web/index.html`, `web/style.css` and `web/app.js`, bundled and gzipped into `portal_assets.h` (about 10 KB with the logo, favicon and web manifest) so it ships inside the firmware and OTA updates carry it. It uses the Bedtime palette (Night Indigo, Saffron, Oat). To swap the logo, replace `web/logo.svg` (page header) and `web/favicon.svg` (browser tab and home-screen icon). After editing anything in `web/`, run `python3 web/build.py` (or `--check` to see if the header is stale).
+The page itself is `web/index.html`, `web/style.css` and `web/app.js`, bundled and gzipped into `portal_assets.h` (about 12 KB with the logo and web manifest) so it ships inside the firmware and OTA updates carry it. It uses the Bedtime palette (Night Indigo, Saffron, Oat). The logo is the storybook symbol from `branding/logo/`, used for both the page header and the browser tab; to swap it, replace `web/logo.svg`. After editing anything in `web/`, run `python3 web/build.py` (or `--check` to see if the header is stale).
 
 ### Using a Tapestry server instead
 

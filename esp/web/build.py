@@ -3,9 +3,10 @@
 
 The player serves these from flash, so the firmware .bin carries its own UI
 and OTA updates the two together. The page (index.html with style.css and
-app.js inlined) is one asset; the logo, favicon and web manifest are served
-next to it. To swap the logo, replace logo.svg (header) and favicon.svg (tab
-icon, the small cut). Run after editing anything in esp/web/:
+app.js inlined) is one asset; the logo (also the tab icon) and web manifest
+are served next to it. To swap the logo, replace logo.svg; it is copied from
+branding/logo/tapestry-symbol-colour.svg with a dark-mode colour added.
+Run after editing anything in esp/web/:
 
     python3 esp/web/build.py           # regenerate portal_assets.h
     python3 esp/web/build.py --check   # exit 1 if portal_assets.h is stale
@@ -33,7 +34,6 @@ def bundle() -> bytes:
 # Served next to the page: (URL path, C name, content type, file in esp/web/).
 EXTRAS = [
     ("/logo.svg", "LOGO", "image/svg+xml", "logo.svg"),
-    ("/favicon.svg", "FAVICON", "image/svg+xml", "favicon.svg"),
     ("/site.webmanifest", "MANIFEST", "application/manifest+json", "site.webmanifest"),
 ]
 
