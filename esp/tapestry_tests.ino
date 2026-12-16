@@ -15,6 +15,7 @@
 #include "settings.h"
 #include "library.h"
 #include "web_portal.h"
+#include "ota.h"
 
 // ==========================================
 // TAPESTRY CONFIGURATION
@@ -989,6 +990,9 @@ void setup() {
   // Wi-Fi, the web portal and mDNS (tapestry-xxxx.local)
   Portal::begin();
 
+  // Over-the-air updates (see OTA.md)
+  otaSetup();
+
   Serial.println("\nTapestry is ready!");
   Serial.println("Waiting for a card or a figure...");
 }
@@ -1093,4 +1097,8 @@ void loop() {
   }
 
   publishStatus();
+
+  // Checks for and installs firmware updates, only while nothing is on the
+  // readers and nothing is playing.
+  otaLoop(lastUID == "" && !playing);
 }
