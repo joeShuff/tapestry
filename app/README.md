@@ -62,7 +62,7 @@ Kotlin 2.5.0, Compose Multiplatform 1.13.0, Android Gradle Plugin 9.5.3, Gradle 
 
 ## Branding
 
-The app uses the Bedtime palette (Night Indigo, Saffron, Oat, Lilac, Ink), the same as the player's web portal. Colours live in one place, `shared/src/commonMain/kotlin/io/github/joeshuff/tapestry/app/Theme.kt`. The Android launcher icon is the "Tap t" mark on Night Indigo: to swap the logo, replace `androidApp/src/main/res/drawable/ic_launcher_foreground.xml` and `ic_launcher_monochrome.xml` (the themed-icon version); the background colour is in `res/values/colors.xml`.
+The app uses the Bedtime palette (Night Indigo, Saffron, Oat, Lilac, Ink), the same as the player's web portal. Colours live in one place, `shared/src/commonMain/kotlin/io/github/joeshuff/tapestry/app/Theme.kt`. The Android launcher icon is the storybook logo (Oat book, Saffron thread) on Night Indigo, generated from `branding/logo/tapestry-app-icon-maskable.svg`. Vector drawables have no masks, so the thread's over/under gaps are drawn with the background colour and a clip path. To swap the logo, replace `androidApp/src/main/res/drawable/ic_launcher_foreground.xml` and `ic_launcher_monochrome.xml` (the themed-icon version); the background colour is in `res/values/colors.xml`.
 
 ## Not done yet
 
