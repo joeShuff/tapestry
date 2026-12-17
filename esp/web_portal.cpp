@@ -762,7 +762,7 @@ bool isOurHost(AsyncWebServerRequest* req) {
 void startServer() {
   server.on("/", HTTP_GET, servePortal);
   server.on("/index.html", HTTP_GET, servePortal);
-  for (const PortalAsset& a : PORTAL_EXTRAS) {   // logo, favicon, manifest
+  for (const PortalAsset& a : PORTAL_EXTRAS) {   // logo (also the tab icon), manifest
     server.on(a.path, HTTP_GET, [&a](AsyncWebServerRequest* req) {
       AsyncWebServerResponse* res = req->beginResponse(200, a.type, a.data, a.len);
       res->addHeader("Content-Encoding", "gzip");
