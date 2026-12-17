@@ -20,6 +20,7 @@ An open source, fully local alternative to Yoto and Tonies. Slide a card into th
 
     esp/        ESP32-S3 player firmware, its web portal and hardware docs (see esp/README.md)
     server/     Optional FastAPI + SQLite server for several players (see server/README.md)
+    app/        Android and iOS app that finds players on your Wi-Fi and opens their page (see app/README.md)
     branding/   Logo, app icons, colours and fonts (see branding/README.md)
     docs/       Builds, versions and releases
 
