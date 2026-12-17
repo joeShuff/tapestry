@@ -1,12 +1,14 @@
 # Tapestry server
 
-Local server for an NFC audio player: stores audio, maps NFC card IDs to files, and serves both the device API and a web portal.
+Optional shared server for Tapestry players. Each player already has its own library and web portal; run this when several players should share one library. It stores audio, maps NFC card IDs to files, and serves both the device API and a web portal. On each player, choose "From a Tapestry server" under Settings and enter this server's address.
 
 ## Run
     pip install -r requirements.txt
     python server.py            # http://<host>:8080  (PORT and DATA_DIR env vars supported)
 
 Data lives in `data/` (SQLite db plus `audio/`). API docs: `/docs`.
+
+Or run the published image: `docker run -d -p 8080:8080 -v tapestry-data:/data ghcr.io/joeshuff/tapestry-server:latest`.
 
 ## Layout
     server.py            entry point
