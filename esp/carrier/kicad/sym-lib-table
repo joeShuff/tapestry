@@ -1,0 +1,3 @@
+(sym_lib_table
+  (lib (name "tapestry")(type "KiCad")(uri "${KIPRJMOD}/tapestry.kicad_sym")(options "")(descr "Tapestry carrier parts"))
+)
